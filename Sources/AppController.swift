@@ -1,9 +1,32 @@
 import AppKit
 import Combine
 import CoreServices
+import ServiceManagement
 import SwiftUI
 
 final class ShelfPanel: NSPanel {
+    var reverseHorizontalScrolling = false
+
+    override func sendEvent(_ event: NSEvent) {
+        guard reverseHorizontalScrolling, event.type == .scrollWheel,
+              !event.modifierFlags.contains(.control),
+              abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY), event.scrollingDeltaX != 0,
+              let contentView,
+              let hit = contentView.hitTest(contentView.convert(event.locationInWindow, from: nil)),
+              let scroll = (hit as? NSScrollView) ?? hit.enclosingScrollView,
+              let document = scroll.documentView, document.frame.width > scroll.contentSize.width
+        else {
+            super.sendEvent(event)
+            return
+        }
+        let clip = scroll.contentView
+        var bounds = clip.bounds
+        // AppKit already applies the system direction to the delta, including momentum events.
+        bounds.origin.x += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : scroll.horizontalLineScroll)
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        scroll.reflectScrolledClipView(clip)
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -12,7 +35,7 @@ final class FirstClickView<V: View>: NSHostingView<V> {
 }
 
 @MainActor
-final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     let preferences = Preferences()
     lazy var store = ScreenshotStore(configuration: preferences.configuration)
     let state = LineState()
@@ -105,21 +128,102 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             statusItem.button?.title = "Kodi"
         }
         statusItem.button?.setAccessibilityLabel("Kodi")
-        statusItem.button?.toolTip = "Kodi · Hover in the menu bar to reveal your clothesline"
+        statusItem.button?.toolTip = "Kodi · Click for clothesline controls"
         let menu = NSMenu()
-        func add(_ title: String, _ selector: Selector, _ key: String = "") {
+        menu.delegate = self
+        populate(menu)
+        statusItem.menu = menu
+    }
+
+    /// The menu is rebuilt each time it opens, so checkmarks always reflect the current settings.
+    func menuNeedsUpdate(_ menu: NSMenu) { populate(menu) }
+
+    private func populate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let configuration = preferences.configuration
+        @discardableResult
+        func add(
+            _ title: String, _ selector: Selector, _ key: String = "", checked: NSControl.StateValue = .off,
+            to target: NSMenu? = nil
+        ) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: selector, keyEquivalent: key)
             item.target = self
-            menu.addItem(item)
+            item.state = checked
+            (target ?? menu).addItem(item)
+            return item
         }
-        add("Show / Hide clothesline", #selector(toggle), "k")
-        add("Settings…", #selector(settingsAction), ",")
+        add(state.expanded ? "Hide clothesline" : "Show clothesline", #selector(toggle), "k")
+        add("Refresh screenshots", #selector(refreshAction), "r")
+        menu.addItem(.sectionHeader(title: "Screenshots"))
         add("Choose screenshot folder…", #selector(folderAction))
         add("Open screenshot folder", #selector(openFolderAction))
-        add("Refresh screenshots", #selector(refreshAction), "r")
+        menu.addItem(.sectionHeader(title: "Clothesline"))
+        add(
+            "Reveal on hover", #selector(toggleRevealOnHover),
+            checked: configuration.revealOnHover ? .on : .off)
+        add("Hide automatically", #selector(toggleAutoHide), checked: configuration.autoHide ? .on : .off)
+        add("Keep above windows", #selector(toggleKeepOnTop), checked: configuration.keepOnTop ? .on : .off)
+        let look = NSMenuItem(title: "Look", action: nil, keyEquivalent: "")
+        let lookMenu = NSMenu(title: "Look")
+        for preset in AppearancePreset.allCases {
+            let item = add(preset.rawValue, #selector(applyPresetAction(_:)), to: lookMenu)
+            item.representedObject = preset.rawValue
+        }
+        look.submenu = lookMenu
+        menu.addItem(look)
+        let click = NSMenuItem(title: "When clicking a screenshot", action: nil, keyEquivalent: "")
+        let clickMenu = NSMenu(title: "When clicking a screenshot")
+        for action in ClickAction.allCases {
+            let item = add(
+                action.rawValue, #selector(setClickAction(_:)),
+                checked: configuration.clickAction == action ? .on : .off, to: clickMenu)
+            item.representedObject = action.rawValue
+        }
+        click.submenu = clickMenu
+        menu.addItem(click)
+        menu.addItem(.separator())
+        add("Open at login", #selector(toggleOpenAtLogin), checked: loginState)
+        add("Settings…", #selector(settingsAction), ",")
         menu.addItem(.separator())
         add("Quit Kodi", #selector(quit), "q")
-        statusItem.menu = menu
+    }
+
+    private var loginState: NSControl.StateValue {
+        switch SMAppService.mainApp.status {
+        case .enabled: return .on
+        case .requiresApproval: return .mixed
+        default: return .off
+        }
+    }
+
+    @objc private func toggleRevealOnHover() { preferences.configuration.revealOnHover.toggle() }
+    @objc private func toggleAutoHide() { preferences.configuration.autoHide.toggle() }
+    @objc private func toggleKeepOnTop() { preferences.configuration.keepOnTop.toggle() }
+    @objc private func applyPresetAction(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let preset = AppearancePreset(rawValue: name)
+        else { return }
+        preferences.configuration.apply(preset)
+    }
+    @objc private func setClickAction(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String, let action = ClickAction(rawValue: name)
+        else { return }
+        preferences.configuration.clickAction = action
+    }
+    @objc private func toggleOpenAtLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            NSLog("Kodi: could not change Open at login: %@", error.localizedDescription)
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t change Open at login"
+            alert.informativeText =
+                "\(error.localizedDescription)\n\nMove Kodi.app to Applications and try again."
+            alert.runModal()
+        }
     }
 
     private func installHoverMonitoring() {
@@ -141,14 +245,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func isRevealZone(_ point: CGPoint) -> Bool {
         guard let screen else { return false }
-        if ClotheslineGeometry.menuBarZone(screen: screen.frame, visibleScreen: screen.visibleFrame).contains(
-            point)
-        {
-            return true
-        }
-        if let button = statusItem?.button, let window = button.window {
-            return window.convertToScreen(button.convert(button.bounds, to: nil)).insetBy(dx: -4, dy: -2)
-                .contains(point)
+        let configuration = preferences.configuration
+        let zone = ClotheslineGeometry.menuBarZone(
+            screen: screen.frame, visibleScreen: screen.visibleFrame, leftArea: screen.auxiliaryTopLeftArea,
+            rightArea: screen.auxiliaryTopRightArea, widthScale: configuration.hoverWidthScale)
+        if zone.contains(point) { return true }
+        if configuration.revealOnIconHover, let button = statusItem?.button, let window = button.window {
+            return window.convertToScreen(button.convert(button.bounds, to: nil)).contains(point)
         }
         return false
     }
@@ -160,7 +263,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !overMenuBar { hoverSuppressed = false }
         if state.expanded {
             if ClotheslineGeometry.shouldStayOpen(
-                pointer: pointer, line: frame, screen: screen.frame, visibleScreen: screen.visibleFrame)
+                pointer: pointer, line: frame, screen: screen.frame)
                 || overMenuBar
             {
                 hiddenWork?.cancel()
@@ -186,6 +289,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func applyConfiguration() {
+        panel.reverseHorizontalScrolling = preferences.configuration.reverseHorizontalScrolling
         store.configure(preferences.configuration)
         panel.level =
             preferences.configuration.keepOnTop
@@ -278,7 +382,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let point = NSEvent.mouseLocation
         guard
             !ClotheslineGeometry.shouldStayOpen(
-                pointer: point, line: frame, screen: screen.frame, visibleScreen: screen.visibleFrame),
+                pointer: point, line: frame, screen: screen.frame),
             !isRevealZone(point)
         else { return }
         let work = DispatchWorkItem { [weak self] in
@@ -292,8 +396,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // Recheck the current pointer position; it may have returned without another delivered event.
             guard let display = self.screen, let line = self.lineFrame,
                 !ClotheslineGeometry.shouldStayOpen(
-                    pointer: NSEvent.mouseLocation, line: line, screen: display.frame,
-                    visibleScreen: display.visibleFrame),
+                    pointer: NSEvent.mouseLocation, line: line, screen: display.frame),
                 !self.isRevealZone(NSEvent.mouseLocation)
             else { return }
             self.setExpanded(false)
@@ -319,7 +422,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     preferences: preferences, store: store, lineState: state, chooseFolder: chooseFolder,
                     toggleClothesline: { [weak self] in self?.toggle() }))
             window.minSize = NSSize(width: 900, height: 680)
-            window.appearance = NSAppearance(named: .darkAqua)
+            window.appearance = NSAppearance(named: .aqua)
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
@@ -347,7 +450,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApplication.shared.activate(ignoringOtherApps: true)
         if picker.runModal() == .OK, let url = picker.url {
             preferences.configuration.customFolder = url.path
-            store.configure(preferences.configuration)
+            panel.reverseHorizontalScrolling = preferences.configuration.reverseHorizontalScrolling
+        store.configure(preferences.configuration)
         }
         choosingFolder = false
         updatePointer()

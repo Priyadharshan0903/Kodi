@@ -36,7 +36,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleDisplayName</key><string>Kodi</string>
 <key>CFBundleIconFile</key><string>Kodi.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.4</string>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
 <key>CFBundleVersion</key><string>9</string>
 <key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

@@ -25,6 +25,7 @@
     <link rel="canonical" href="https://priyadharshan0903.github.io/Kodi/" />
     <link rel="icon" href="assets/line-mark.svg" />
     <link rel="stylesheet" href="style.css" />
+    <script defer src="appearance.js"></script>
     <script defer src="script.js"></script>
     <script defer src="playground.js"></script>
     <script defer src="capture.js"></script>
@@ -53,7 +54,14 @@
             />Kodi</a
           >
           <nav aria-label="Desktop menu">
-            <a href="#appearance">Appearance</a><a href="#guide">Guide</a>
+            <button
+              type="button"
+              aria-controls="desktop-appearance"
+              aria-expanded="false"
+            >
+              Appearance
+            </button>
+            <a href="#guide">Guide</a>
           </nav>
           <button
             id="handle"
@@ -63,8 +71,12 @@
             aria-controls="line"
             aria-label="Show clothesline"
           >
-            <i aria-hidden="true"></i><span>Clothesline</span
-            ><span aria-hidden="true">⌄</span>
+            <i aria-hidden="true"></i>
+            <span class="handle-label">Clothesline
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+                <path d="m1.5 3.25 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
           </button>
           <div class="menu-end">
             <span class="session-light"></span>Browser edition
@@ -74,46 +86,31 @@
         <div id="line" class="line" inert aria-hidden="true">
           <svg
             class="rope"
-            viewBox="0 0 1600 80"
+            viewBox="0 0 1000 80"
             preserveAspectRatio="none"
             aria-hidden="true"
           >
-            <path d="M-10 9 Q800 94 1610 9" />
+            <path d="M0 14 Q500 126 1000 14" />
           </svg>
           <div id="line-items" class="line-items"></div>
-          <p id="empty-line" hidden>
-            Your line is empty. Open an image or take a screenshot.
-          </p>
+          <select id="browse-line" hidden aria-label="Jump to shot">
+            <option value="">Jump to shot…</option>
+          </select>
+          <p id="empty-line" hidden>Your next screenshot will hang here.</p>
         </div>
         <div class="intro">
           <button
             type="button"
-            class="hero-line"
-            aria-label="Reveal the screenshot clothesline"
-            aria-controls="line"
+            class="customize-line"
+            aria-controls="desktop-appearance"
+            aria-expanded="false"
           >
-            <span
-              ><img
-                src="assets/sample-weekend.png"
-                width="960"
-                height="680"
-                alt=""
-            /></span>
-            <span
-              ><img src="assets/tide.jpg" width="1850" height="1233" alt=""
-            /></span>
-            <span
-              ><img
-                src="assets/sample-palette.png"
-                width="960"
-                height="680"
-                alt=""
-            /></span>
+            Customize line
           </button>
           <h1 id="hero-title">Hang on to<br />that shot.</h1>
           <p>
-            A clothesline for your screenshots. Hover over the menu bar to bring
-            them back into reach.
+            A clothesline for your screenshots. Hover over Clothesline at the
+            top center to bring them back into reach.
           </p>
           <div class="hero-actions">
             <button type="button" data-import>
@@ -126,8 +123,18 @@
         <div class="window preview" id="preview" aria-label="Image preview">
           <div class="titlebar">
             <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span
-            ><span>Preview</span
-            ><button
+            ><span>Preview</span>
+            <button
+              type="button"
+              class="preview-settings"
+              aria-label="Clothesline appearance"
+              title="Clothesline appearance"
+              aria-controls="desktop-appearance"
+              aria-expanded="false"
+            >
+              ⚙
+            </button>
+            <button
               type="button"
               id="enlarge"
               aria-label="Enlarge image"
@@ -181,6 +188,164 @@
             </button>
           </div>
         </section>
+        <section
+          id="desktop-appearance"
+          aria-labelledby="desktop-appearance-title"
+          hidden
+        >
+          <header>
+            <h2 id="desktop-appearance-title">Clothesline appearance</h2>
+            <button
+              type="button"
+              id="close-appearance"
+              aria-label="Close appearance"
+            >
+              ×
+            </button>
+          </header>
+          <div class="appearance-body">
+            <div
+              id="presets"
+              class="segmented"
+              role="group"
+              aria-label="Appearance preset"
+            >
+              <button type="button" data-look="minimal" aria-pressed="true">
+                Minimal</button
+              ><button type="button" data-look="gallery" aria-pressed="false">
+                Gallery</button
+              ><button type="button" data-look="original" aria-pressed="false">
+                Original
+              </button>
+            </div>
+            <span id="custom-look" hidden>Custom</span>
+            <details id="customize">
+              <summary>More options</summary>
+              <div class="settings-controls">
+                <label
+                  >Frame
+                  <select id="frame">
+                    <option value="borderless">Borderless</option>
+                    <option value="border">Fine border</option>
+                    <option value="paper">Photo paper</option>
+                  </select></label
+                ><label
+                  >Attachment
+                  <select id="clip">
+                    <option value="peg">Wooden peg</option>
+                    <option value="binder">Binder clip</option>
+                    <option value="tab">Small tab</option>
+                    <option value="none">None</option>
+                  </select></label
+                ><label
+                  >Line style
+                  <select id="rail">
+                    <option value="curved">Clothesline</option>
+                    <option value="straight">Straight</option>
+                    <option value="none">None</option>
+                  </select></label
+                >
+                <label
+                  >Image height
+                  <input
+                    id="height"
+                    type="range"
+                    min="72"
+                    max="220"
+                    value="104" /><output for="height"></output
+                ></label>
+                <details>
+                  <summary>Fine adjustments</summary>
+                  <div class="fine-controls">
+                    <label
+                      >Spacing<input
+                        id="spacing"
+                        type="range"
+                        min="8"
+                        max="48"
+                        value="22" /><output for="spacing"></output
+                    ></label>
+                    <label
+                      >Corner radius<input
+                        id="radius"
+                        type="range"
+                        min="0"
+                        max="24"
+                        value="10" /><output for="radius"></output
+                    ></label>
+                    <label
+                      >Paper border<input
+                        id="paper-width"
+                        type="range"
+                        min="2"
+                        max="16"
+                        value="5" /><output for="paper-width"></output
+                    ></label>
+                    <label
+                      >Attachment size<input
+                        id="clip-scale"
+                        type="range"
+                        min="40"
+                        max="120"
+                        value="72" /><output for="clip-scale"></output
+                    ></label>
+                    <label
+                      >Image opacity<input
+                        id="opacity"
+                        type="range"
+                        min="40"
+                        max="100"
+                        value="100" /><output for="opacity"></output
+                    ></label>
+                    <label
+                      >Shadow<input
+                        id="shadow"
+                        type="range"
+                        min="0"
+                        max="50"
+                        value="24" /><output for="shadow"></output
+                    ></label>
+                    <label
+                      >Line opacity<input
+                        id="rail-opacity"
+                        type="range"
+                        min="0"
+                        max="100"
+                        value="85" /><output for="rail-opacity"></output
+                    ></label>
+
+                    <label
+                      >Show filenames <input id="names" type="checkbox"
+                    /></label>
+                    <label
+                      >Gently sway images <input id="sway" type="checkbox"
+                    /></label>
+                  </div>
+                </details>
+                <label
+                  >Reverse horizontal scrolling
+                  <input type="checkbox" id="reverse-scroll"
+                /></label>
+                <label
+                  >Hover area width
+                  <input
+                    id="hover-width"
+                    type="range"
+                    min="50"
+                    max="200"
+                    step="1"
+                    value="100"
+                  />
+                  <output for="hover-width">100%</output></label
+                >
+                <label
+                  >Auto-hide desktop clothesline
+                  <input type="checkbox" id="autohide" checked
+                /></label>
+              </div>
+            </details>
+          </div>
+        </section>
         <div class="dock-area" id="desk-actions">
           <p class="dock-label" id="capture-help">Capture the Kodi desktop</p>
           <div class="dock" role="group" aria-label="Take a screenshot">
@@ -227,7 +392,7 @@
             title="Remove the selected image or drop a shot here"
           >
             Remove ↓</button
-          ><a href="#appearance">Explore Kodi ↓</a>
+          ><a href="#guide">Guide ↓</a>
         </div>
         <input
           hidden
@@ -243,70 +408,6 @@
           instructions are below.
         </p></noscript
       >
-      <section class="paper" id="appearance">
-        <div class="content settings-layout">
-          <div>
-            <h2>Make it<br />your line.</h2>
-            <p>
-              Hang images straight from a wooden peg, add a paper frame, or let
-              the pictures stand alone.
-            </p>
-            <div
-              id="presets"
-              class="segmented"
-              role="group"
-              aria-label="Appearance preset"
-            >
-              <button type="button" data-look="minimal" aria-pressed="true">
-                Minimal</button
-              ><button type="button" data-look="gallery" aria-pressed="false">
-                Gallery</button
-              ><button type="button" data-look="original" aria-pressed="false">
-                Original
-              </button>
-            </div>
-          </div>
-          <div class="settings-window" data-ui>
-            <div
-              id="mini"
-              data-clip="peg"
-              data-frame="borderless"
-              data-preset="minimal"
-            >
-              <div class="mini-print">
-                <i class="clip"></i
-                ><img
-                  src="assets/sample-palette.png"
-                  width="960"
-                  height="680"
-                  alt="Preview of your frame and attachment"
-                />
-              </div>
-            </div>
-            <div class="settings-controls">
-              <label
-                >Frame
-                <select id="frame">
-                  <option value="borderless">Borderless</option>
-                  <option value="border">Fine border</option>
-                  <option value="paper">Photo paper</option>
-                </select></label
-              ><label
-                >Attachment
-                <select id="clip">
-                  <option value="peg">Wooden peg</option>
-                  <option value="binder">Binder clip</option>
-                  <option value="tab">Small tab</option>
-                  <option value="none">None</option>
-                </select></label
-              ><label
-                >Hide when I move away
-                <input type="checkbox" id="autohide" checked
-              /></label>
-            </div>
-          </div>
-        </div>
-      </section>
       <section class="guide content" id="guide">
         <h2>Using Kodi.</h2>
         <div>
@@ -316,7 +417,8 @@
               Screen captures the Kodi desktop on this page. Window lets you
               pick Preview or Basket. With Selection, drag around the area you
               want to keep. You can also open, drop, or paste your own images.
-              Hover over the menu bar to find them on the line.
+              Hover over the center of the Clothesline button to reveal your
+              shots.
             </p>
           </details>
           <details>

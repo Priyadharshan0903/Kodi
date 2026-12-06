@@ -107,7 +107,7 @@ test("exports workspace, Preview and crop pixels in Chrome", async (t) => {
   assert.deepEqual(crop.rgba, [112, 71, 170, 255]);
 });
 
-test("appearance samples keep their image proportions and fit on the line", async (t) => {
+test("first-screen clothesline centers fitting groups and keeps overflowing shots reachable", async (t) => {
   const browser = await chromium.launch({
     channel: "chrome",
     executablePath: process.env.CHROME_PATH || undefined,
@@ -115,43 +115,85 @@ test("appearance samples keep their image proportions and fit on the line", asyn
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.goto(
-    process.env.KODI_PREVIEW_URL || "http://127.0.0.1:8743/#appearance",
+    process.env.KODI_PREVIEW_URL || "http://127.0.0.1:8743/#demo",
   );
-  for (const width of [390, 768, 1728]) {
+  for (const width of [320, 390, 768, 1728]) {
     await page.setViewportSize({ width, height: 900 });
+    await page.click('.menubar [aria-controls="desktop-appearance"]');
+    await page.click('#presets [data-look="original"]');
+    const panel = page.locator("#desktop-appearance");
+    const bounds = await panel.boundingBox();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
+    assert.ok(bounds.y + bounds.height <= 900);
+    const firstShot = await page
+      .locator("#line-items .shot")
+      .first()
+      .boundingBox();
+    assert.ok(firstShot.y + firstShot.height < bounds.y);
+    if (!(await page.locator("#customize").evaluate((el) => el.open)))
+      await page.click("#customize summary");
+    await page.locator("#clip").selectOption("binder");
+    assert.equal(
+      await page.locator("#demo").getAttribute("data-clip"),
+      "binder",
+    );
     for (const preset of ["minimal", "gallery", "original"]) {
-      await page.click('[data-look="' + preset + '"]');
-      const fits = await page.locator("#mini").evaluate(async (stage) => {
-        const img = stage.querySelector("img");
-        await img.decode();
-        const print = img.parentElement.getBoundingClientRect();
-        const frame = stage.getBoundingClientRect();
-        const peg = stage.querySelector(".clip").getBoundingClientRect();
-        const rope = getComputedStyle(stage, "::before");
-        const ropeY =
-          frame.top + parseFloat(rope.top) + parseFloat(rope.height);
-        return {
-          proportion:
-            Math.abs(
-              img.clientHeight -
-                (img.clientWidth * img.naturalHeight) / img.naturalWidth,
-            ) <= 1,
-          inside:
-            print.left >= frame.left &&
-            print.right <= frame.right &&
-            print.top >= frame.top &&
-            print.bottom <= frame.bottom,
-          attached:
-            stage.dataset.preset === "gallery"
-              ? !peg.height && rope.visibility === "hidden"
-              : peg.top >= frame.top && peg.top <= ropeY && peg.bottom >= ropeY,
-        };
+      await page.click('#presets [data-look="' + preset + '"]');
+      const fits = await page.locator("#line").evaluate(async (stage) => {
+        const cards = [...stage.querySelectorAll(".line-item")];
+        await Promise.all(
+          cards.map((card) => card.querySelector("img").decode()),
+        );
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const bounds = stage.getBoundingClientRect();
+        const rope = stage.querySelector(".rope");
+        const rail = rope.getBoundingClientRect();
+        const list = stage.querySelector("#line-items");
+        const overflow = list.scrollWidth > list.clientWidth + 1;
+        const first = cards[0].getBoundingClientRect();
+        const last = cards.at(-1).getBoundingClientRect();
+        const centered =
+          Math.abs(first.left - bounds.left - (bounds.right - last.right)) < 3;
+        return (
+          (overflow || centered) &&
+          stage.querySelector("#browse-line").hidden === !overflow &&
+          cards.length === 3 &&
+          cards.every((card) => {
+            const img = card.querySelector("img");
+            const print = card.querySelector(".shot").getBoundingClientRect();
+            const clip = card.querySelector(".clip").getBoundingClientRect();
+            const t = (clip.left + clip.width / 2 - rail.left) / rail.width;
+            const wireY =
+              rail.top + (rail.height * (14 + 4 * 56 * t * (1 - t))) / 80;
+            return (
+              Math.abs(
+                img.clientHeight -
+                  (img.clientWidth * img.naturalHeight) / img.naturalWidth,
+              ) <= 2 &&
+              (overflow ||
+                (print.left >= bounds.left - 1 &&
+                  print.right <= bounds.right + 1)) &&
+              print.bottom <= bounds.bottom + 1 &&
+              (stage.closest("#demo").dataset.rail === "none"
+                ? !clip.height && getComputedStyle(rope).visibility === "hidden"
+                : t < 0 || t > 1 || (clip.top <= wireY && clip.bottom >= wireY))
+            );
+          })
+        );
       });
-      assert.deepEqual(
-        fits,
-        { proportion: true, inside: true, attached: true },
-        width + "px " + preset,
-      );
+      assert.ok(fits, width + "px " + preset);
     }
+    const jump = page.locator("#browse-line");
+    if (await jump.isVisible()) {
+      await jump.selectOption({ index: 3 });
+      const visible = await page.locator("#line-items").evaluate((list) => {
+        const box = list.lastElementChild.getBoundingClientRect();
+        return (
+          list.scrollLeft > 0 && box.right <= list.clientWidth && box.left >= 0
+        );
+      });
+      assert.ok(visible, "last shot is reachable at " + width);
+    }
+    await page.click("#close-appearance");
   }
 });

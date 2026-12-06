@@ -32,6 +32,7 @@ jobs:
         run: python3 Tests/WebsiteChecks.py
       - name: Check JavaScript syntax
         run: |
+          node --check website/appearance.js
           node --check website/script.js
           node --check website/playground.js
           node --check website/capture.js

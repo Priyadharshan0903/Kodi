@@ -44,6 +44,7 @@ enum PreviewRenderer {
         let settingsWindow = host(
             SettingsView(preferences: preferences, store: store, lineState: state)
                 .frame(width: 940, height: 760), size: NSSize(width: 940, height: 760))
+        settingsWindow.appearance = NSAppearance(named: .aqua)
         windows = [shelfWindow, settingsWindow]
         // Give asynchronous thumbnails and native layout a turn on the run loop.
         try await Task.sleep(for: .seconds(2))
@@ -147,6 +148,28 @@ enum PreviewRenderer {
                 let png = bitmap.representation(using: .png, properties: [:])
             else { throw CocoaError(.fileWriteUnknown) }
             try png.write(to: folder.appendingPathComponent("Screenshot \(index + 1).png"))
+        }
+        // Unusual shapes: a very wide terminal capture and a tall phone-style capture.
+        for (name, size) in [
+            ("Screenshot wide.png", NSSize(width: 1600, height: 330)),
+            ("Screenshot tall.png", NSSize(width: 300, height: 900)),
+        ] {
+            let image = NSImage(size: size, flipped: false) { rect in
+                NSColor(white: 0.12, alpha: 1).setFill()
+                rect.fill()
+                NSColor(white: 1, alpha: 0.55).setFill()
+                for row in 0..<Int(rect.height / 36) {
+                    NSRect(
+                        x: 24, y: rect.height - 40 - CGFloat(row) * 36,
+                        width: rect.width * (0.25 + 0.1 * CGFloat(row % 5)), height: 10
+                    ).fill()
+                }
+                return true
+            }
+            guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+                let png = bitmap.representation(using: .png, properties: [:])
+            else { throw CocoaError(.fileWriteUnknown) }
+            try png.write(to: folder.appendingPathComponent(name))
         }
         return try ScreenshotScanner.scan(folder: folder, allImages: false, order: .newest, limit: 10)
     }

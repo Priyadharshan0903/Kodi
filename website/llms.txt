@@ -1,0 +1,12 @@
+# Kodi
+
+> Kodi is a native macOS app that hangs screenshots on a clothesline below the menu bar so you can open, copy, or drag them into another app.
+
+## Try Kodi
+
+- [Browser demo](https://priyadharshan0903.github.io/Kodi/#demo) — Capture the demo’s desktop, a window within it, or a selected region. The demo processes imported images and captures locally in the browser tab. Save a file to keep it after closing the page.
+
+## Mac app
+
+- [Project README](https://raw.githubusercontent.com/Priyadharshan0903/Kodi/master/README.md) — Learn how Kodi finds screenshots and how to use and customize the clothesline.
+- [Build and run Kodi](https://github.com/Priyadharshan0903/Kodi#run) — Check the macOS requirements and build the app from source.

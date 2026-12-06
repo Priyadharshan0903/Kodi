@@ -25,6 +25,7 @@
     $("basket-empty").hidden = saved.size !== 0;
     $("basket-count").textContent = saved.size;
     $("undo").hidden = removed.length === 0;
+    desk.dispatchEvent(new Event("kodi:linechange"));
   }
   function select(id) {
     const rec = records.get(id);
@@ -108,6 +109,12 @@
       caption = document.createElement("figcaption");
     figure.className = "line-item";
     figure.dataset.id = id;
+    // The Mac card fits within a box 2.4 image heights wide.
+    figure.style.setProperty("--width-factor", Math.min(2.4, width / height));
+    figure.style.setProperty(
+      "--height-factor",
+      Math.min(1, (2.4 * height) / width),
+    );
     clip.className = "clip";
     clip.setAttribute("aria-hidden", "true");
     open.className = "shot";
@@ -118,7 +125,7 @@
     image.alt = name;
     image.draggable = false;
     open.append(image);
-    caption.textContent = name;
+    caption.textContent = name.replace(/\.[^.]+$/, "") || name;
     cross.type = "button";
     cross.className = "remove";
     cross.textContent = "×";

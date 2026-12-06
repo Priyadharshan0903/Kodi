@@ -40,6 +40,11 @@ enum SortOrder: String, SettingChoice {
     case newest = "Newest first"
     case oldest = "Oldest first"
 }
+enum ClickAction: String, SettingChoice {
+    case open = "Open"
+    case copyImage = "Copy image"
+    case copyFile = "Copy file"
+}
 enum AppearancePreset: String, SettingChoice {
     case minimal = "Minimal"
     case gallery = "Gallery"
@@ -53,7 +58,7 @@ struct Configuration: Codable, Equatable, Sendable {
     var rail: RailStyle = .curved
     var imageHeight: Double = 104
     var spacing: Double = 22
-    var cornerRadius: Double = 4
+    var cornerRadius: Double = 10
     var paperWidth: Double = 5
     var clipScale: Double = 0.72
     var imageOpacity: Double = 1
@@ -67,13 +72,18 @@ struct Configuration: Codable, Equatable, Sendable {
     var keepOnTop = true
     var autoHide = true
     var hideDelay: Double = 0.7
+    static let hoverWidthRange = 0.5...2.0
+    var hoverWidthScale = 1.0
+    var revealOnIconHover = false
     var revealOnHover = true
     var startFolded = true
     var animate = true
     var maximumShots = 60
+    var reverseHorizontalScrolling = false
     var sortOrder: SortOrder = .newest
     var customFolder = ""
     var includeAllImages = false
+    var clickAction: ClickAction = .open
 
     init() {}
 
@@ -82,8 +92,9 @@ struct Configuration: Codable, Equatable, Sendable {
         case spacing, cornerRadius, paperWidth, clipScale, imageOpacity
         case shadow, railOpacity, showNames, sway, shelfWidth
         case verticalPosition, screenID, keepOnTop, autoHide, hideDelay
-        case revealOnHover, startFolded, animate, maximumShots, sortOrder
-        case customFolder, includeAllImages
+        case hoverWidthScale, revealOnIconHover
+        case revealOnHover, startFolded, animate, maximumShots, sortOrder, reverseHorizontalScrolling
+        case customFolder, includeAllImages, clickAction
     }
 
     init(from decoder: Decoder) throws {
@@ -112,13 +123,17 @@ struct Configuration: Codable, Equatable, Sendable {
         keepOnTop = value(.keepOnTop, fallback: keepOnTop)
         autoHide = value(.autoHide, fallback: autoHide)
         hideDelay = value(.hideDelay, fallback: hideDelay)
+        hoverWidthScale = value(.hoverWidthScale, fallback: hoverWidthScale)
+        revealOnIconHover = value(.revealOnIconHover, fallback: revealOnIconHover)
         revealOnHover = value(.revealOnHover, fallback: revealOnHover)
         startFolded = value(.startFolded, fallback: startFolded)
         animate = value(.animate, fallback: animate)
         maximumShots = value(.maximumShots, fallback: maximumShots)
+        reverseHorizontalScrolling = value(.reverseHorizontalScrolling, fallback: reverseHorizontalScrolling)
         sortOrder = value(.sortOrder, fallback: sortOrder)
         customFolder = value(.customFolder, fallback: customFolder)
         includeAllImages = value(.includeAllImages, fallback: includeAllImages)
+        clickAction = value(.clickAction, fallback: clickAction)
         sanitize()
     }
 
@@ -129,7 +144,7 @@ struct Configuration: Codable, Equatable, Sendable {
         surface = .clear
         imageHeight = 104
         spacing = 22
-        cornerRadius = 4
+        cornerRadius = 10
         paperWidth = 5
         clipScale = 0.72
         imageOpacity = 1
@@ -144,7 +159,7 @@ struct Configuration: Codable, Equatable, Sendable {
             rail = .none
             imageHeight = 154
             showNames = true
-            cornerRadius = 4
+            cornerRadius = 10
             spacing = 22
         case .classic:
             frame = .photo
@@ -165,7 +180,7 @@ struct Configuration: Codable, Equatable, Sendable {
         }
         imageHeight = bound(imageHeight, 72...220, 104)
         spacing = bound(spacing, 8...48, 22)
-        cornerRadius = bound(cornerRadius, 0...24, 4)
+        cornerRadius = bound(cornerRadius, 0...24, 10)
         paperWidth = bound(paperWidth, 2...16, 5)
         clipScale = bound(clipScale, 0.4...1.2, 0.72)
         imageOpacity = bound(imageOpacity, 0.4...1, 1)
@@ -173,6 +188,7 @@ struct Configuration: Codable, Equatable, Sendable {
         railOpacity = bound(railOpacity, 0...1, 0.85)
         if shelfWidth != 0 { shelfWidth = bound(shelfWidth, 420...3200, 0) }
         verticalPosition = bound(verticalPosition, 0...1, 0)
+        hoverWidthScale = bound(hoverWidthScale, Self.hoverWidthRange, 1)
         hideDelay = bound(hideDelay, 0.2...15, 0.7)
         maximumShots = min(max(maximumShots, 10), 500)
     }
@@ -191,7 +207,9 @@ struct Configuration: Codable, Equatable, Sendable {
     var cardHeight: Double {
         imageHeight + (frame == .photo ? paperWidth * 2 : 0) + attachmentHeight + (showNames ? 26 : 0)
     }
-    var shelfHeight: Double { cardHeight + 64 }
+    /// How far the wire sags at its centre. Pegs follow the same curve.
+    static let wireSag: Double = 56
+    var shelfHeight: Double { cardHeight + 42 + Self.wireSag }
 }
 
 protocol PreferencesStorage: AnyObject {
@@ -213,6 +231,7 @@ final class MemoryPreferencesStorage: PreferencesStorage {
 @MainActor
 final class Preferences: ObservableObject {
     static let key = "kodi.configuration.v2"
+    static let finishKey = "kodi.finish.v1"
     @Published private var stored: Configuration
     var changes: Published<Configuration>.Publisher { $stored }
     var configuration: Configuration {
@@ -235,6 +254,11 @@ final class Preferences: ObservableObject {
             } ?? Configuration()
         let requiresMigration = !defaults.bool(forKey: "kodi.topClothesline.v1")
         if requiresMigration { saved.restoreClothesline() }
+        // The earlier default corner radius (4 pt) looked unfinished; adopt the softer default once.
+        if !defaults.bool(forKey: Self.finishKey) {
+            if saved.cornerRadius == 4 { saved.cornerRadius = 10 }
+            defaults.set(true, forKey: Self.finishKey)
+        }
         saved.sanitize()
         stored = saved
         persist(saved)
@@ -262,20 +286,27 @@ enum ClotheslineGeometry {
             height: height)
     }
 
-    static func menuBarZone(screen: CGRect, visibleScreen: CGRect) -> CGRect {
-        let width = min(640, screen.width * 0.42)
-        let height = max(24, screen.maxY - visibleScreen.maxY)
-        // The middle of the menu bar avoids the app menus and status icons. It also spans either side of a notch.
-        return CGRect(x: screen.midX - width / 2, y: screen.maxY - height, width: width, height: height + 1)
+    static func menuBarZone(
+        screen: CGRect, visibleScreen: CGRect, leftArea: CGRect?, rightArea: CGRect?, widthScale: Double
+    ) -> CGRect {
+        var center = screen.midX
+        var baseWidth: CGFloat = 96
+        var height = max(1, screen.maxY - visibleScreen.maxY)
+        // AppKit reports the usable rectangles on either side of the camera housing.
+        if let leftArea, let rightArea, !leftArea.isEmpty, !rightArea.isEmpty, leftArea.maxX < rightArea.minX {
+            center = (leftArea.maxX + rightArea.minX) / 2
+            baseWidth = rightArea.minX - leftArea.maxX
+            height = max(height, min(leftArea.height, rightArea.height))
+        }
+        let width = min(screen.width, baseWidth * widthScale)
+        let x = min(max(center - width / 2, screen.minX), screen.maxX - width)
+        return CGRect(x: x, y: screen.maxY - height, width: width, height: height + 1)
     }
 
-    static func shouldStayOpen(pointer: CGPoint, line: CGRect, screen: CGRect, visibleScreen: CGRect) -> Bool
-    {
-        // The corridor covers the small gap between the menu bar and the line.
-        let corridor = CGRect(
-            x: line.minX, y: line.minY - 8, width: line.width, height: max(0, screen.maxY - line.minY + 8))
-        return corridor.contains(pointer)
-            || menuBarZone(screen: screen, visibleScreen: visibleScreen).contains(pointer)
+    static func shouldStayOpen(pointer: CGPoint, line: CGRect, screen: CGRect) -> Bool {
+        // Once open, allow crossing the small gap between the menu bar and any screenshot.
+        CGRect(x: line.minX, y: line.minY - 8, width: line.width, height: max(0, screen.maxY - line.minY + 8))
+            .contains(pointer)
     }
 }
 

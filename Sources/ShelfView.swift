@@ -46,7 +46,8 @@ struct ShelfBody: View {
             ScreenshotStrip(
                 configuration: configuration, shots: store.shots,
                 handlers: ShotActionHandlers(
-                    perform: { store.perform($0, action: $1) }, drag: store.dragProvider, trash: store.trash))
+                    copiedID: store.copiedID, perform: { store.perform($0, action: $1) },
+                    drag: store.dragProvider, trash: store.trash))
             if let error = store.error {
                 message {
                     Text(error).font(.system(size: 12)).lineLimit(3)
@@ -85,43 +86,90 @@ struct ShelfBody: View {
 struct ScreenshotStrip: View {
     let configuration: Configuration
     let shots: [Shot]
-    var centersShortCollection = false
+    @State private var contentWidth: CGFloat = 0
     var handlers = ShotActionHandlers()
     var body: some View {
         let curved = configuration.rail == .curved
         GeometryReader { geometry in
             let viewportWidth = geometry.size.width
-            ZStack(alignment: .top) {
-                if configuration.rail != .none {
-                    ShelfRail(curved: configuration.rail == .curved)
-                        .stroke(Color.white.opacity(configuration.railOpacity * 0.6), lineWidth: 2.8)
-                        .offset(y: 0.8)
-                        .overlay {
-                            ShelfRail(curved: configuration.rail == .curved)
-                                .stroke(Color(white: 0.18).opacity(configuration.railOpacity), lineWidth: 1.5)
-                        }
-                        .allowsHitTesting(false)
-                }
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: configuration.spacing) {
-                        ForEach(shots) { shot in
-                            ScreenshotCard(shot: shot, configuration: configuration, handlers: handlers)
-                                .visualEffect { content, proxy in
-                                    // Use the current on-screen position, so pegs stay on the wire while scrolling.
-                                    let x = proxy.frame(in: .named("screenshotStrip")).midX
-                                    let t = min(1, max(0, x / max(1, viewportWidth)))
-                                    return content.offset(y: curved ? 88 * t * (1 - t) : 0)
-                                }
-                        }
+            ScrollViewReader { reader in
+                ZStack(alignment: .top) {
+                    if configuration.rail != .none {
+                        // A thin metal wire: a light body, a brighter top edge, and a soft shadow on the wallpaper.
+                        ShelfRail(curved: configuration.rail == .curved)
+                            .stroke(Color(white: 0.62).opacity(configuration.railOpacity), lineWidth: 1.4)
+                            .overlay {
+                                ShelfRail(curved: configuration.rail == .curved)
+                                    .stroke(Color.white.opacity(configuration.railOpacity * 0.8), lineWidth: 0.5)
+                                    .offset(y: -0.5)
+                            }
+                            .shadow(color: .black.opacity(configuration.railOpacity * 0.35), radius: 1.5, y: 1.5)
+                            // The wire dissolves toward both display edges instead of ending abruptly.
+                            .mask(edgeFade(width: viewportWidth, length: min(220, viewportWidth * 0.2)))
+                            .allowsHitTesting(false)
                     }
-                    .frame(minWidth: viewportWidth, alignment: centersShortCollection ? .center : .leading)
-                    .padding(.top, 12).padding(.bottom, 18)
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: configuration.spacing) {
+                            ForEach(shots) { shot in
+                                ScreenshotCard(shot: shot, configuration: configuration, handlers: handlers)
+                                    .visualEffect { content, proxy in
+                                        // Use the current on-screen position, so pegs stay on the wire while scrolling.
+                                        let x = proxy.frame(in: .named("screenshotStrip")).midX
+                                        let t = min(1, max(0, x / max(1, viewportWidth)))
+                                        return content.offset(
+                                            y: curved ? 4 * Configuration.wireSag * t * (1 - t) : 0)
+                                    }
+                            }
+                        }
+                        .padding(.horizontal, 28)
+                        .frame(minWidth: viewportWidth)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+                        .padding(.top, 12).padding(.bottom, 18)
+                    }
+                    .scrollIndicators(.visible)
+                    .mask(edgeFade(width: viewportWidth, length: 28))
+                    .coordinateSpace(name: "screenshotStrip")
                 }
-                .scrollIndicators(.hidden)
-                .coordinateSpace(name: "screenshotStrip")
+                .overlay(alignment: .bottomTrailing) {
+                    if contentWidth > viewportWidth + 1 {
+                        Menu("Jump to shot") {
+                            if shots.count <= 25 {
+                                destinations(shots.indices, reader: reader)
+                            } else {
+                                ForEach(Array(stride(from: 0, to: shots.count, by: 25)), id: \.self) { start in
+                                    let end = min(start + 25, shots.count)
+                                    Menu("Shots \(start + 1)–\(end)") {
+                                        destinations(start..<end, reader: reader)
+                                    }
+                                }
+                            }
+                        }
+                        .fixedSize()
+                        .padding(.trailing, 12)
+                    }
+                }
             }
         }
     }
+    private func destinations(_ indices: Range<Int>, reader: ScrollViewProxy) -> some View {
+        ForEach(indices, id: \.self) { index in
+            let shot = shots[index]
+            Button("\(index + 1) · \(shot.url.lastPathComponent)") {
+                reader.scrollTo(shot.id, anchor: .center)
+            }
+        }
+    }
+
+}
+
+/// Opaque in the middle, fading to transparent over `length` points at each horizontal end.
+private func edgeFade(width: CGFloat, length: CGFloat) -> LinearGradient {
+    let fraction = min(0.45, max(0.001, length / max(1, width)))
+    return LinearGradient(
+        stops: [
+            .init(color: .clear, location: 0), .init(color: .black, location: fraction),
+            .init(color: .black, location: 1 - fraction), .init(color: .clear, location: 1),
+        ], startPoint: .leading, endPoint: .trailing)
 }
 
 struct ShelfRail: Shape {
@@ -130,11 +178,25 @@ struct ShelfRail: Shape {
         var path = Path()
         path.move(to: CGPoint(x: 0, y: 14))
         if curved {
-            path.addQuadCurve(to: CGPoint(x: rect.width, y: 14), control: CGPoint(x: rect.midX, y: 58))
+            path.addQuadCurve(
+                to: CGPoint(x: rect.width, y: 14),
+                control: CGPoint(x: rect.midX, y: 14 + 2 * Configuration.wireSag))
         } else {
             path.addLine(to: CGPoint(x: rect.width, y: 14))
         }
         return path
+    }
+}
+
+enum CardFit {
+    /// Wide and tall captures are fitted inside a box limited to 0.5–2.4 times the image height. The result
+    /// keeps the picture's own aspect ratio, so nothing (border, shadow, frame) extends past the image.
+    /// Without a decoded image, a placeholder box is returned.
+    static func size(ratio: Double?, imageHeight: Double) -> (width: Double, height: Double) {
+        let ratio = ratio.map { max(0.01, $0) }
+        let boxWidth = imageHeight * min(2.4, max(0.5, ratio ?? 1.48))
+        guard let ratio else { return (boxWidth, imageHeight) }
+        return (min(boxWidth, imageHeight * ratio), min(imageHeight, boxWidth / ratio))
     }
 }
 
@@ -148,10 +210,13 @@ struct ScreenshotCard: View {
     @State private var failed = false
     @State private var hovered = false
     @State private var swinging = false
-    private var width: Double {
-        let ratio = thumbnail.map { $0.size.width / max(1, $0.size.height) } ?? 1.48
-        return configuration.imageHeight * min(2.4, max(0.5, ratio))
+    /// The image as displayed; the card shrinks to the fitted image so rims and shadows hug the picture.
+    private var displaySize: (width: Double, height: Double) {
+        CardFit.size(
+            ratio: thumbnail.map { $0.size.width / max(1, $0.size.height) },
+            imageHeight: configuration.imageHeight)
     }
+    private var width: Double { displaySize.width }
     private var radius: Double { configuration.frame == .photo ? 0 : configuration.cornerRadius }
     private var pixels: Int { Int(ceil(configuration.imageHeight * 2.4 * displayScale / 64)) * 64 }
 
@@ -159,23 +224,27 @@ struct ScreenshotCard: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 imageButton
-                    .overlay(alignment: .topTrailing) {
+                    .overlay(alignment: .topLeading) {
                         if hovered {
                             Button(role: .destructive) {
                                 handlers.trash(shot)
                             } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 22))
-                                    .symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white, .red)
-                                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                                    .frame(width: 28, height: 28)
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 22, height: 22)
+                                    .background(.ultraThinMaterial, in: Circle())
+                                    .background(Circle().fill(Color.black.opacity(0.4)))
+                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.3), lineWidth: 0.5))
+                                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                                    .frame(width: 32, height: 32)
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .help("Move to Trash")
                             .accessibilityLabel("Move \(shot.url.lastPathComponent) to Trash")
-                            .padding(3)
+                            .padding(2)
+                            .transition(.opacity.combined(with: .scale(scale: 0.7)))
                         }
                     }
                     .padding(.top, configuration.attachmentHeight)
@@ -189,9 +258,12 @@ struct ScreenshotCard: View {
             }
         }
         .frame(width: width + (configuration.frame == .photo ? configuration.paperWidth * 2 : 0))
+        .scaleEffect(hovered && !reduceMotion ? 1.03 : 1, anchor: .top)
         .rotationEffect(
             .degrees(configuration.sway && !reduceMotion && !hovered ? (swinging ? 1 : -1) : 0), anchor: .top
         )
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: hovered)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: handlers.copiedID)
         .onHover { hovered = $0 }
         .task(id: "\(shot.revision)|\(pixels)") {
             failed = false
@@ -216,7 +288,7 @@ struct ScreenshotCard: View {
 
     private var imageButton: some View {
         Button {
-            handlers.perform(shot, .open)
+            handlers.perform(shot, configuration.clickAction.shotAction)
         } label: {
             ZStack(alignment: .top) {
                 if let thumbnail {
@@ -224,34 +296,59 @@ struct ScreenshotCard: View {
                     Image(nsImage: thumbnail).resizable().scaledToFit().frame(
                         maxWidth: .infinity, maxHeight: .infinity, alignment: .top
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: radius))
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                     .opacity(configuration.imageOpacity)
                 } else {
-                    RoundedRectangle(cornerRadius: radius).fill(configuration.ink.opacity(0.07))
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(
+                        configuration.ink.opacity(0.07))
                     Image(systemName: failed ? "photo.badge.exclamationmark" : "photo")
                         .foregroundStyle(configuration.secondaryInk)
                 }
             }
-            .frame(width: width, height: configuration.imageHeight)
+            .frame(width: width, height: displaySize.height)
             .padding(configuration.frame == .photo ? configuration.paperWidth : 0)
             .background(configuration.frame == .photo ? Color.white : .clear)
             .overlay {
-                if configuration.frame == .outline {
-                    RoundedRectangle(cornerRadius: radius).strokeBorder(
-                        configuration.ink.opacity(0.4), lineWidth: 1)
+                // A glass-like rim keeps dark and light screenshots crisp against any wallpaper.
+                if configuration.frame != .photo {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(hovered ? 0.6 : 0.36), .white.opacity(hovered ? 0.2 : 0.08),
+                            ],
+                            startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1)
                 }
             }
             .overlay {
-                if hovered {
-                    RoundedRectangle(cornerRadius: radius).strokeBorder(
-                        configuration.ink.opacity(0.5), lineWidth: 1)
+                if configuration.frame == .outline {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(
+                        configuration.ink.opacity(0.4), lineWidth: 1)
                 }
             }
-            .shadow(color: .black.opacity(configuration.shadow), radius: 4, y: 2)
+            // A tight contact shadow plus a broad soft one reads as depth rather than a drop effect.
+            .shadow(color: .black.opacity(min(0.5, configuration.shadow * 0.8 + 0.06)), radius: 1.5, y: 1)
+            .shadow(
+                color: .black.opacity(configuration.shadow), radius: hovered ? 16 : 11, y: hovered ? 9 : 6
+            )
             .contentShape(Rectangle())
+            .overlay {
+                if handlers.copiedID == shot.url {
+                    Label("Copied", systemImage: "checkmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(Capsule().fill(Color.black.opacity(0.45)))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                        .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                }
+            }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Open \(shot.url.lastPathComponent)")
+        .accessibilityLabel(
+            "\(configuration.clickAction == .open ? "Open" : configuration.clickAction.rawValue) \(shot.url.lastPathComponent)"
+        )
         .accessibilityAction(named: "Move to Trash") { handlers.trash(shot) }
         .help(shot.url.lastPathComponent)
         .onDrag {
@@ -278,11 +375,22 @@ struct Attachment: View {
             switch style {
             case .wood: Clip().offset(y: 6)
             case .tab:
-                RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.66))
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(Color.white.opacity(0.3)).frame(width: 1).padding(.vertical, 3)
+                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.98), Color(white: 0.80)], startPoint: .leading,
+                            endPoint: .trailing)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(
+                            Color.black.opacity(0.18), lineWidth: 0.5)
+                    )
+                    .overlay(alignment: .top) {
+                        Capsule().fill(Color(white: 0.45).opacity(0.7)).frame(width: 6, height: 1.6).padding(
+                            .top, 9)
                     }
-                    .frame(width: 10, height: 26)
+                    .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
+                    .frame(width: 11, height: 26)
             case .binder:
                 VStack(spacing: -3) {
                     RoundedRectangle(cornerRadius: 3)

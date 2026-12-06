@@ -1,10 +1,12 @@
 # Kodi
 
-A native macOS screenshot clothesline. Rest the pointer in the middle of the menu bar, or over the Kodi icon, and your screenshots drop into reach. Move away and the line slides back above the screen.
+A native macOS screenshot clothesline. Rest the pointer at the camera notch, or at the top center of a display without a notch, and your screenshots drop into reach. Move away and the line slides back above the screen.
 
 ## Website
 
 The product landing page lives in `website/`, with a browser edition for capturing its own desktop, opening local images, and collecting them on the clothesline. It also includes appearance controls and source-build instructions. Preview it locally and configure GitHub Pages using [the website guide](docs/website.md). The `Deploy website` workflow validates pull requests and publishes website changes from `master` once Pages is enabled.
+
+Agents can find the browser demo, Mac app documentation, and build instructions in [llms.txt](https://priyadharshan0903.github.io/Kodi/llms.txt).
 
 ## Run
 
@@ -22,9 +24,10 @@ Builds for the current Mac's architecture with a macOS 14 deployment target. Lau
 
 ## Use the clothesline
 
-- Rest your pointer in the middle of the menu bar, or over the Kodi icon, for 0.3 seconds. The line drops down below the menu bar.
+- Rest your pointer at the notch for 0.3 seconds to reveal the line. On a display without a notch, the default target is the center 96 points of the menu bar. Under **Settings → Behavior → Reveal & hide**, adjust **Hover area width** from 50% to 200% or enable **Also reveal over the Kodi icon**.
 - Move onto a screenshot to use it. The line stays open while your pointer is over its area or crossing from the menu bar.
 - Move away to tuck the line out of sight after a short delay. The hidden window is removed and does not catch clicks.
+- Screenshots hang together in the center. When they fill the line, swipe horizontally or use **Jump to shot** to go directly to a filename. Kodi follows the Mac’s scrolling direction by default. Enable **Settings → Behavior → Reverse horizontal scrolling** to flip it for Kodi.
 - Click a screenshot to open it. Drag it into another app to share the file.
 - Hover a screenshot and click the × button to move it to Trash. Right-click for Open, Show in Finder, Copy image, Copy file, and Move to Trash.
 - Opening Settings tucks the line away. Its Show/Hide clothesline button lets you reveal or hide the live line, and normal automatic hiding still applies. You can also show/hide the line from the Kodi menu. Right-clicking an empty part of the line also offers Settings and Hide.
@@ -43,7 +46,7 @@ Settings keeps a scaled live preview above the scrolling controls, uses a fixed-
 
 Controls include image height, spacing, corner radius, paper border, attachment style and size, opacity, shadow, filenames, and line style/opacity. Every look floats directly on the desktop. Appearance presets preserve folder and reveal behavior preferences.
 
-Behavior includes menu-bar hover reveal, automatic hiding and delay, start tucked away, keep above windows, full-display or custom centered width, space below the menu bar, display selection, drop/retract animation, and sway. macOS Reduce Motion overrides animations. The initial state is hidden; hover over the Kodi icon to discover the line. Disable automatic hiding to leave it on screen.
+Behavior includes menu-bar hover reveal, automatic hiding and delay, start tucked away, keep above windows, full-display or custom centered width, space below the menu bar, display selection, drop/retract animation, and sway. macOS Reduce Motion overrides animations. The line starts hidden. Click the Kodi icon for manual controls. Disable automatic hiding to leave it on screen.
 
 Library includes a folder chooser, following the macOS screenshot folder, all-image mode, sorting, and a 10–500 screenshot display limit.
 

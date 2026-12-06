@@ -6,7 +6,7 @@ The interface is built with SwiftUI and AppKit. A separate Settings window conta
 
 ## Reveal and retraction
 
-A mouse-only event monitor detects the pointer in the middle of the selected display's menu bar or over the Kodi icon. A 0.3-second dwell avoids incidental reveals. A transition corridor keeps the line open while the pointer moves from the menu bar onto a screenshot.
+A mouse-only event monitor detects the pointer in the camera housing gap reported by AppKit, with a centered 96-point fallback on other displays. Behavior settings scale this target and optionally enable hover on the Kodi icon. A 0.3-second dwell avoids incidental reveals. A transition corridor keeps the line open while the pointer moves from the menu bar onto a screenshot.
 
 Leaving starts a configurable hide delay. File dragging, context menus, and folder selection postpone hiding. Opening Settings tucks the desktop line away; the Settings preview keeps refreshing independently. Its Show/Hide button can reveal or dismiss the line, and normal automatic hiding still applies. Explicit Hide suppresses another reveal until the pointer leaves the trigger area. Reduce Motion disables transition and sway animations.
 

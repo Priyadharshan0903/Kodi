@@ -169,6 +169,8 @@ final class ScreenshotStore: ObservableObject {
     @Published private(set) var shots: [Shot] = []
     @Published private(set) var loading = true
     @Published var error: String?
+    /// Set briefly after a successful copy so the tile can show a confirmation.
+    @Published private(set) var copiedID: URL?
     @Published private(set) var folder: URL
     private var configuration: Configuration
     private var watcher: FolderWatcher?
@@ -330,16 +332,28 @@ final class ScreenshotStore: ObservableObject {
                 case .copyImage:
                     guard let png else { return }
                     NSPasteboard.general.clearContents()
-                    if !NSPasteboard.general.setData(png, forType: .png) {
+                    if NSPasteboard.general.setData(png, forType: .png) {
+                        confirmCopy(shot)
+                    } else {
                         error = "This image could not be copied."
                     }
                 case .copyFile:
                     NSPasteboard.general.clearContents()
-                    if !NSPasteboard.general.writeObjects([shot.url as NSURL]) {
+                    if NSPasteboard.general.writeObjects([shot.url as NSURL]) {
+                        confirmCopy(shot)
+                    } else {
                         error = "This file could not be copied."
                     }
                 }
             }
+        }
+    }
+
+    private func confirmCopy(_ shot: Shot) {
+        copiedID = shot.url
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1400))
+            if self?.copiedID == shot.url { self?.copiedID = nil }
         }
     }
 

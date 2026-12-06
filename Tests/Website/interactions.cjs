@@ -231,20 +231,30 @@ test("drag to basket or remove, then undo without losing the basket copy", (t) =
   assert.equal($("#trash").disabled, false);
 });
 
-test("menu, hero reveal, presets, custom attachment and build commands", async (t) => {
+test("menu, clothesline reveal, presets, custom attachment and build commands", async (t) => {
   const { w, $, event } = setup(t);
   assert.equal($("#line").inert, true);
-  $(".hero-line").click();
+  $("#handle").click();
   assert.equal($("#line").inert, false);
   event("#demo", "keydown", { key: "Escape" });
   assert.equal($("#line").inert, true);
-  event(".menubar", "pointerenter", { pointerType: "mouse" });
+  $(".menubar").getBoundingClientRect = () => ({ left: 0, width: 1200 });
+  const move = (x) =>
+    event(".menubar", "pointermove", { pointerType: "mouse", clientX: x });
+  move(600);
+  move(650);
+  await new Promise((r) => setTimeout(r, 330));
+  assert.equal($("#line").inert, true);
+  $("#hover-width").value = "150";
+  event("#hover-width", "input");
+  assert.equal($('output[for="hover-width"]').value, "150%");
+  move(650);
   await new Promise((r) => setTimeout(r, 330));
   assert.equal($("#line").inert, false);
   $("#handle").click();
   assert.equal($("#line").inert, true);
-  $('[data-look="original"]').click();
-  assert.equal($("#mini").dataset.frame, "paper");
+  $('#presets [data-look="original"]').click();
+  assert.equal($("#demo").dataset.frame, "paper");
   $("#clip").value = "binder";
   event("#clip", "change");
   assert.equal($("#demo").dataset.clip, "binder");
@@ -371,4 +381,127 @@ test("markup undo and save create a separate PNG", async (t) => {
   assert.equal(captures[0].name, "original (marked up).png");
   assert.equal($("#line-count").textContent, "5 images");
   assert.equal($("#viewer").open, false);
+});
+
+test("long lines can jump directly to a shot and optionally reverse horizontal wheel gestures", async (t) => {
+  const { $, w, file, drop, event } = setup(t);
+  const line = $("#line-items"),
+    jump = $("#browse-line");
+  Object.defineProperties(line, {
+    clientWidth: { value: 300 },
+    scrollWidth: { value: 1200, configurable: true },
+  });
+  await drop([file("one.png"), file("two.png")]);
+  await new Promise((r) => w.requestAnimationFrame(r));
+  assert.equal(jump.hidden, false);
+  assert.match(jump.options[1].textContent, /two.png/);
+  const card = line.lastElementChild;
+  Object.defineProperty(card, "offsetLeft", { value: 950 });
+  jump.selectedIndex = jump.options.length - 1;
+  event(jump, "change");
+  assert.equal(line.scrollLeft, 800);
+  assert.equal(w.document.activeElement, card.querySelector(".shot"));
+  const wheel = (dx, dy, props = {}) =>
+    event(line, "wheel", { deltaX: dx, deltaY: dy, ...props });
+  assert.equal(wheel(35, 0).defaultPrevented, false);
+  $("#reverse-scroll").click();
+  assert.equal(wheel(35, 0).defaultPrevented, true);
+  assert.equal(line.scrollLeft, 765);
+  assert.equal(wheel(0, 40).defaultPrevented, false);
+  assert.equal(wheel(35, 0, { ctrlKey: true }).defaultPrevented, false);
+  Object.defineProperty(line, "scrollWidth", { value: 300 });
+  while (line.firstChild) line.querySelector(".remove").click();
+  await new Promise((r) => w.requestAnimationFrame(r));
+  assert.equal(jump.hidden, true);
+  assert.equal(jump.options.length, 1);
+  assert.equal($("#empty-line").hidden, false);
+});
+test("custom edits preserve preset geometry, filenames, motion and independent auto-hide", (t) => {
+  const { $, event } = setup(t);
+  $('#presets [data-look="gallery"]').click();
+  $("#autohide").checked = false;
+  $("#clip").value = "tab";
+  event("#clip", "change");
+  assert.equal($("#demo").dataset.preset, "custom");
+  assert.equal($("#demo").dataset.names, "true");
+  assert.equal($("#demo").dataset.rail, "none");
+  assert.equal($("#demo").style.getPropertyValue("--height"), "154");
+  assert.equal($("#custom-look").hidden, false);
+  $("#clip").value = "none";
+  event("#clip", "change");
+  assert.equal(
+    $('#presets [data-look="gallery"]').getAttribute("aria-pressed"),
+    "true",
+  );
+  $('#presets [data-look="original"]').click();
+  $("#clip").value = "tab";
+  event("#clip", "change");
+  assert.equal($("#demo").dataset.frame, "paper");
+  assert.equal($("#demo").dataset.sway, "true");
+  $("#height").value = "200";
+  event("#height", "input");
+  assert.equal($("#demo").style.getPropertyValue("--height"), "200");
+  assert.equal($("#autohide").checked, false);
+});
+
+test("desktop Appearance edits the live line in place with progressive disclosure", async (t) => {
+  const { d, $, event, w } = setup(t);
+  const panel = $("#desktop-appearance");
+  const ids = Array.from(d.querySelectorAll("[id]"), (el) => el.id);
+  assert.equal(new Set(ids).size, ids.length);
+  const gear = $(".customize-line");
+  assert.equal($("#demo").contains($("#presets")), true);
+  assert.equal($("#customize").open, false);
+  gear.click();
+  assert.equal(panel.hidden, false);
+  assert.equal(w.location.hash, "");
+  assert.equal($("#line").inert, false);
+  assert.equal(d.activeElement, $("#close-appearance"));
+  event(".menubar", "pointerleave", { pointerType: "mouse" });
+  await new Promise((r) => setTimeout(r, 750));
+  assert.equal($("#line").inert, false);
+  $('#presets [data-look="original"]').click();
+  $("#customize summary").click();
+  $("#clip").value = "binder";
+  event("#clip", "change");
+  $("#paper-width").value = "9";
+  event("#paper-width", "input");
+  assert.equal($("#demo").dataset.clip, "binder");
+  assert.equal($("#demo").style.getPropertyValue("--paper-width"), "9");
+  assert.equal($("#clip").value, "binder");
+  assert.equal($('output[for="paper-width"]').value, "9 pt");
+  assert.equal($("#custom-look").hidden, false);
+  $("#autohide").click();
+  assert.equal($("#autohide").checked, false);
+  $("#handle").click();
+  assert.equal($("#line").inert, true);
+  assert.equal(panel.hidden, false);
+  $("#handle").click();
+  event("#clip", "keydown", { key: "Escape" });
+  assert.equal(panel.hidden, true);
+  assert.equal($("#line").inert, false);
+  assert.equal(d.activeElement, gear);
+  $('#presets [data-look="gallery"]').click();
+  $("#autohide").click();
+  $('.menubar [aria-controls="desktop-appearance"]').click();
+  assert.equal($("#autohide").checked, true);
+  assert.equal($("#clip-scale").closest("label").hidden, true);
+  assert.equal(
+    $('#presets [data-look="gallery"]').getAttribute("aria-pressed"),
+    "true",
+  );
+});
+
+test("the desktop menu works with an empty line and hands control back to capture", async (t) => {
+  const { $, targets } = setup(t);
+  while ($("#line-items .remove")) $("#line-items .remove").click();
+  $('.menubar [aria-controls="desktop-appearance"]').click();
+  assert.equal($("#empty-line").hidden, false);
+  assert.equal($("#desktop-appearance").hidden, false);
+  $('[data-mode="window"]').click();
+  assert.equal($("#desktop-appearance").hidden, true);
+  $("#basket .window-picker").click();
+  await settle();
+  assert.deepEqual(targets, ["basket"]);
+  assert.equal($("#line-count").textContent, "1 image");
 });

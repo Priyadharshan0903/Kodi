@@ -60,6 +60,39 @@ enum RegressionChecks {
             "Runtime writes are sanitized")
         let restored = Preferences(defaults: storage)
         check(restored.configuration == preferences.configuration, "Sanitized preferences persist and reload")
+        for (stored, expected) in [(4.0, 10.0), (7.0, 7.0)] {
+            let upgrade = MemoryPreferencesStorage()
+            upgrade.set(true, forKey: "kodi.topClothesline.v1")
+            upgrade.set(Data(#"{"cornerRadius":\#(stored)}"#.utf8), forKey: Preferences.key)
+            check(
+                Preferences(defaults: upgrade).configuration.cornerRadius == expected,
+                "Only the old default corner radius is upgraded (\(stored))")
+            upgrade.set(Data(#"{"cornerRadius":4}"#.utf8), forKey: Preferences.key)
+            check(
+                Preferences(defaults: upgrade).configuration.cornerRadius == 4,
+                "A later explicit 4 pt choice is respected once the upgrade has run")
+        }
+        for ratio in [0.1, 0.4, 0.5, 1.0, 1.48, 2.4, 3.4, 8.0] {
+            let fit = CardFit.size(ratio: ratio, imageHeight: 100)
+            check(abs(fit.width / fit.height - ratio) < 1e-9, "Card keeps the image aspect ratio (\(ratio))")
+            check(fit.width <= 240 + 1e-9 && fit.height <= 100 + 1e-9, "Card stays inside its box (\(ratio))")
+        }
+        check(Configuration().clickAction == .open, "Clicking still opens a screenshot by default")
+        let copying = try JSONDecoder().decode(
+            Configuration.self, from: Data(#"{"clickAction":"Copy image"}"#.utf8))
+        check(copying.clickAction == .copyImage, "Click action persists")
+        let unknownClick = try JSONDecoder().decode(
+            Configuration.self, from: Data(#"{"clickAction":"Teleport","hideDelay":2}"#.utf8))
+        check(
+            unknownClick.clickAction == .open && unknownClick.hideDelay == 2,
+            "An unknown click action recovers to Open without losing other settings")
+        check(
+            ClickAction.allCases.map(\.shotAction) == [.open, .copyImage, .copyFile],
+            "Click actions map to store actions")
+        let placeholder = CardFit.size(ratio: nil, imageHeight: 100)
+        check(
+            placeholder.width == 148 && placeholder.height == 100, "Loading placeholder keeps the default box"
+        )
         let empty = try JSONDecoder().decode(Configuration.self, from: Data("{}".utf8))
         check(empty == Configuration(), "New configuration fields can be absent from older preferences")
 

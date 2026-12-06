@@ -25,6 +25,7 @@ Pull requests validate without deploying. Changes to website files or the workfl
 ```sh
 python3 Tests/WebsiteChecks.py
 node --check website/script.js
+node --check website/appearance.js
 node --check website/playground.js
 node --check website/capture.js
 node --check website/markup.js
@@ -38,9 +39,9 @@ The Python checks verify local asset links, repository-relative paths, fragment 
 
 - **Screen** renders the current Kodi workspace into a PNG, including its windows and any visible clothesline. **Window** outlines the available windows. Click a window or focus its capture button and press Enter. Escape cancels.
 - **Selection** freezes the workspace. Drag out a rectangle, or use the arrow keys to move it and Shift + arrows to resize it. Enter adds the crop to the line. Cancel or Escape discards it. All three tools work within the page without screen sharing.
-- Open, drop or paste an image to add a local file. Hover over the menu bar or activate **Clothesline** to reveal the line. Choose a shot for Preview. Drag it to Basket or use the Keep button. Remove and Undo affect the line. An image kept in Basket stays there when removed from the line.
+- Open, drop or paste an image to add a local file. Hover at the center of the desktop menu bar or activate **Clothesline** to reveal the line. Choose a shot for Preview. Drag it to Basket or use the Keep button. Remove and Undo affect the line. An image kept in Basket stays there when removed from the line.
 - Preview supports saving the original file, copying image pixels where clipboard writes are supported, and sharing imported files where native file sharing is available. Open a full preview and choose **Mark up image** to draw on a copy.
-- Appearance presets, frames and attachments apply to the live line. Images and preferences last for the current page session. Download anything you wish to keep before reloading.
+- Choose **Customize line** on the first screen to try Minimal, Gallery or Original on the current screenshots. **More options** opens individual settings, including hover area width and reverse horizontal scrolling. When the shots overflow, **Jump to shot** takes you straight to a filename. Images and preferences last for the current page session.
 - On macOS, Kodi watches the screenshot folder and displays new images beneath the menu bar. The website provides its own within-page capture tools for trying that workflow.
 
 Before publishing, exercise each capture mode on a narrow and a wide viewport, including an imported image in Preview and Basket. Verify that exported PNGs match the chosen content, that auto-hide and keyboard navigation work, and that assets resolve under the repository path.

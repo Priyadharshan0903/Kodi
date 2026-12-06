@@ -12,7 +12,14 @@ struct SettingsView: View {
     private let sections = [
         ("Appearance", "paintbrush"), ("Behavior", "arrow.down.to.line"), ("Library", "photo.stack"),
     ]
-    private let muted = Color(white: 0.70)
+    private let ink = Color(red: 0.08, green: 0.17, blue: 0.16)
+    private let muted = Color(red: 0.30, green: 0.38, blue: 0.35)
+    private let paper = Color(red: 0.965, green: 0.964, blue: 0.94)
+    private let sage = Color(red: 0.89, green: 0.92, blue: 0.88)
+    private let teal = Color(red: 0.09, green: 0.30, blue: 0.30)
+    @State private var showFineAdjustments = false
+    @State private var showPlacement = false
+    @State private var showMotion = false
     private let sidebarWidth: CGFloat = 208
     private var configuration: Configuration { preferences.configuration }
 
@@ -23,11 +30,15 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(section).font(.system(size: 22, weight: .semibold))
+                            Text(section).font(.system(size: 26, weight: .semibold)).accessibilityAddTraits(
+                                .isHeader)
                             Text(subtitle).font(.system(size: 12)).foregroundStyle(muted)
                         }
                         Spacer(minLength: 12)
-                        Text("Auto-saved").font(.system(size: 11)).foregroundStyle(muted)
+                        if section == "Appearance" {
+                            Button("Reset appearance…") { confirmReset = true }
+                                .controlSize(.small)
+                        }
                     }.padding(24)
                     if section == "Appearance" {
                         preview(width: max(200, geometry.size.width - sidebarWidth - 48))
@@ -44,13 +55,13 @@ struct SettingsView: View {
                             }
                         }.padding(.horizontal, 24).padding(.bottom, 24)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    }.id(section)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(Color(white: 0.035))
+                .background(paper)
             }
         }
-        .foregroundStyle(.white).preferredColorScheme(.dark)
+        .foregroundStyle(ink).tint(teal).preferredColorScheme(.light)
         .frame(minWidth: 880, minHeight: 640)
         .confirmationDialog("Reset appearance to Minimal?", isPresented: $confirmReset) {
             Button("Reset appearance") { preferences.configuration.apply(.minimal) }
@@ -80,11 +91,12 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 12).frame(height: 36)
                     .background(
-                        section == name ? Color.white.opacity(0.08) : .clear,
+                        section == name ? Color.white.opacity(0.88) : .clear,
                         in: RoundedRectangle(cornerRadius: 7)
                     )
                     .contentShape(Rectangle())
-                }.buttonStyle(.plain).foregroundStyle(section == name ? .white : muted)
+                }.buttonStyle(.plain).foregroundStyle(section == name ? teal : muted)
+                    .accessibilityAddTraits(section == name ? .isSelected : [])
             }
             Spacer()
             Button(action: toggleClothesline) {
@@ -95,11 +107,9 @@ struct SettingsView: View {
                 .font(.system(size: 12)).lineLimit(1)
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
             }.buttonStyle(.bordered).controlSize(.regular)
-            Text("Screenshots, within reach.").font(.system(size: 11)).foregroundStyle(muted)
-                .padding(.top, 8).frame(maxWidth: .infinity, alignment: .center)
         }
         .padding(16).frame(width: sidebarWidth)
-        .background(Color(white: 0.065))
+        .background(sage)
     }
 
     private var subtitle: String {
@@ -112,21 +122,36 @@ struct SettingsView: View {
 
     private var appearance: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 8) {
-                Text("Presets").font(.system(size: 12, weight: .medium)).foregroundStyle(muted).padding(
-                    .trailing, 6)
-                ForEach(AppearancePreset.allCases) { preset in
-                    Button(preset.rawValue) { preferences.configuration.apply(preset) }.controlSize(.regular)
-                }
-                Spacer(minLength: 8)
-                Button("Reset…") { confirmReset = true }.controlSize(.small)
-            }
-            settingGroup("Images & attachments") {
+            settingGroup("Clothesline style") {
+                HStack(spacing: 6) {
+                    let active = AppearancePreset.allCases.first { preset in
+                        var candidate = configuration
+                        candidate.apply(preset)
+                        return candidate == configuration
+                    }
+                    ForEach(AppearancePreset.allCases) { preset in
+                        Button {
+                            preferences.configuration.apply(preset)
+                        } label: {
+                            Text(preset.rawValue)
+                                .font(.system(size: 13, weight: .medium))
+                                .frame(minWidth: 68).padding(.horizontal, 8).padding(.vertical, 6)
+                                .foregroundStyle(active == preset ? Color.white : ink)
+                                .background(active == preset ? teal : sage, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(active == preset ? .isSelected : [])
+                    }
+                    if active == nil { Text("Custom").foregroundStyle(muted) }
+                }.padding(.bottom, 10)
                 choice("Frame", selection: $preferences.configuration.frame)
                 choice("Attachment", selection: $preferences.configuration.attachment)
+                choice("Line style", selection: $preferences.configuration.rail)
                 slider(
                     "Image height", value: $preferences.configuration.imageHeight, range: 72...220, unit: "pt"
                 )
+            }
+            detailGroup("Fine adjustments", expanded: $showFineAdjustments) {
                 slider("Spacing", value: $preferences.configuration.spacing, range: 8...48, unit: "pt")
                 slider(
                     "Corner radius", value: $preferences.configuration.cornerRadius, range: 0...24, unit: "pt"
@@ -146,17 +171,12 @@ struct SettingsView: View {
                     percent: true)
                 slider("Shadow", value: $preferences.configuration.shadow, range: 0...0.5, percent: true)
                 toggle("Show filenames", isOn: $preferences.configuration.showNames)
-            }
-            settingGroup("Clothesline") {
-                choice("Line style", selection: $preferences.configuration.rail)
                 if configuration.rail != .none {
                     slider(
                         "Line opacity", value: $preferences.configuration.railOpacity, range: 0...1,
                         percent: true)
                 }
             }
-            Text("Original uses the wooden pegs and white photo paper.").font(.system(size: 11))
-                .foregroundStyle(muted)
         }
     }
 
@@ -166,21 +186,21 @@ struct SettingsView: View {
         let maximumCardWidth =
             configuration.imageHeight * 2.4
             + (configuration.frame == .photo ? configuration.paperWidth * 2 : 0)
-        let naturalWidth = CGFloat(count) * maximumCardWidth + CGFloat(count - 1) * configuration.spacing
+        let naturalWidth = CGFloat(count) * maximumCardWidth + CGFloat(count - 1) * configuration.spacing + 56
         let scale = min(0.72, width / max(1, naturalWidth))
-        let height = configuration.cardHeight + 46
+        let height =
+            configuration.cardHeight + 30 + (configuration.rail == .curved ? Configuration.wireSag : 0)
         return VStack(alignment: .leading, spacing: 8) {
             Text("Live preview").font(.system(size: 11, weight: .medium)).foregroundStyle(muted)
             Group {
                 if store.shots.isEmpty {
                     VStack(spacing: 8) {
                         Attachment(style: configuration.attachment, scale: configuration.clipScale)
-                        Text("Your screenshots will appear here").font(.system(size: 12))
+                        Text("Take a screenshot to see it on your clothesline.").font(.system(size: 12))
                     }.frame(width: width, height: 120)
                 } else {
                     ScreenshotStrip(
-                        configuration: configuration, shots: Array(store.shots.prefix(3)),
-                        centersShortCollection: true
+                        configuration: configuration, shots: Array(store.shots.prefix(3))
                     )
                     .frame(width: width / scale, height: height)
                     .scaleEffect(scale, anchor: .topLeading)
@@ -188,8 +208,9 @@ struct SettingsView: View {
                     .clipped()
                 }
             }
-            .foregroundStyle(configuration.ink)
-            .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 9))
+            .foregroundStyle(configuration.isLight ? ink : .white)
+            .background(configuration.isLight ? sage : teal)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
             .allowsHitTesting(false)
         }
     }
@@ -198,9 +219,14 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 18) {
             settingGroup("Reveal & hide") {
                 helpText(
-                    "Hover in the middle of the menu bar or over the Kodi icon to reveal the line. Move onto your images to use them, or move away to tuck them out of sight."
+                    "Rest the pointer at the camera notch to reveal your screenshots. On a display without a notch, use the top center of the menu bar."
                 )
                 toggle("Reveal on menu-bar hover", isOn: $preferences.configuration.revealOnHover)
+                if configuration.revealOnHover {
+                    slider("Hover area width", value: $preferences.configuration.hoverWidthScale,
+                           range: Configuration.hoverWidthRange, percent: true)
+                    toggle("Also reveal over the Kodi icon", isOn: $preferences.configuration.revealOnIconHover)
+                }
                 toggle("Hide when the pointer leaves", isOn: $preferences.configuration.autoHide)
                 if configuration.autoHide {
                     slider(
@@ -209,7 +235,17 @@ struct SettingsView: View {
                 toggle("Start tucked away", isOn: $preferences.configuration.startFolded)
                 toggle("Keep above other windows", isOn: $preferences.configuration.keepOnTop)
             }
-            settingGroup("Position") {
+            settingGroup("Browsing the line") {
+                toggle("Reverse horizontal scrolling", isOn: $preferences.configuration.reverseHorizontalScrolling)
+                helpText("Kodi follows your Mac’s scrolling direction by default. On a long clothesline, use Jump to shot to go straight to a screenshot.")
+            }
+            settingGroup("Clicking a screenshot") {
+                choice("When clicked", selection: $preferences.configuration.clickAction)
+                helpText(
+                    "Copy image places the picture on the clipboard and shows “Copied”. The right-click menu always offers Open, Show in Finder and both copy actions."
+                )
+            }
+            detailGroup("Position & display", expanded: $showPlacement) {
                 toggle(
                     "Use full display width",
                     isOn: Binding(
@@ -236,7 +272,7 @@ struct SettingsView: View {
                 }
                 helpText("Disconnected displays fall back to the primary display.")
             }
-            settingGroup("Motion") {
+            detailGroup("Motion", expanded: $showMotion) {
                 toggle("Animate dropping & retracting", isOn: $preferences.configuration.animate)
                 toggle("Gently sway images", isOn: $preferences.configuration.sway)
                 helpText("Kodi respects the macOS Reduce Motion setting.")
@@ -247,8 +283,12 @@ struct SettingsView: View {
     private var library: some View {
         VStack(alignment: .leading, spacing: 18) {
             settingGroup("Screenshot folder") {
-                Text(store.folder.path).font(.system(size: 12)).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
+                Label {
+                    Text((store.folder.path as NSString).abbreviatingWithTildeInPath)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "folder").foregroundStyle(teal)
+                }.padding(.bottom, 10)
                 HStack {
                     Button("Choose folder…", action: chooseFolder)
                     Button("Use macOS location") { preferences.configuration.customFolder = "" }.disabled(
@@ -279,12 +319,24 @@ struct SettingsView: View {
         -> some View
     {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 13, weight: .semibold)).padding(.bottom, 10)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader).padding(.bottom, 10)
             content()
         }
         .font(.system(size: 12)).controlSize(.regular)
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(white: 0.075), in: RoundedRectangle(cornerRadius: 9))
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
+    }
+    private func detailGroup<Content: View>(
+        _ title: String, expanded: Binding<Bool>, @ViewBuilder content: () -> Content
+    ) -> some View {
+        let rows = VStack(alignment: .leading, spacing: 0, content: content)
+        return DisclosureGroup(isExpanded: expanded) {
+            rows.font(.system(size: 12)).padding(.top, 8)
+        } label: {
+            Text(title).font(.headline)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
     }
     private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 20) {

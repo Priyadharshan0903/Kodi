@@ -20,6 +20,8 @@ import UniformTypeIdentifiers
             defer { try? fileManager.removeItem(at: folder) }
 
             var configuration = Configuration()
+            check(!configuration.reverseHorizontalScrolling, "Follow the Mac scroll direction by default")
+            configuration.reverseHorizontalScrolling = true
             let roundTrip = try JSONDecoder().decode(
                 Configuration.self, from: JSONEncoder().encode(configuration))
             check(roundTrip == configuration, "Configuration round trip")
@@ -30,7 +32,7 @@ import UniformTypeIdentifiers
                 configuration.attachment == .wood && configuration.frame == .photo
                     && configuration.rail == .curved, "Original preset preserves original treatments")
             check(
-                configuration.customFolder == folder.path && configuration.autoHide,
+                configuration.customFolder == folder.path && configuration.autoHide && configuration.reverseHorizontalScrolling,
                 "Appearance preset keeps library and behavior")
             configuration.apply(.gallery)
             check(configuration.attachment == .none && configuration.showNames, "Gallery preset")
@@ -83,7 +85,10 @@ import UniformTypeIdentifiers
                         "Line stays below menu bar and within display")
                     check(abs(line.midX - visible.midX) < 0.001, "Line stays horizontally centered")
                 }
-                let zone = ClotheslineGeometry.menuBarZone(screen: screen, visibleScreen: visible)
+                let zone = ClotheslineGeometry.menuBarZone(
+                    screen: screen, visibleScreen: visible, leftArea: .zero, rightArea: .zero, widthScale: 1)
+                check(zone.width == 96 && zone.midX == screen.midX, "Displays without a notch use a centered 96-point trigger")
+                check(!zone.contains(CGPoint(x: screen.midX + 49, y: screen.maxY - 8)), "Nearby menu items do not trigger Kodi")
                 check(
                     zone.contains(CGPoint(x: screen.midX, y: screen.maxY - 8)),
                     "Middle menu bar triggers reveal")
@@ -96,21 +101,33 @@ import UniformTypeIdentifiers
                 let line = ClotheslineGeometry.frame(in: visible, configuration: configuration)
                 check(
                     ClotheslineGeometry.shouldStayOpen(
-                        pointer: CGPoint(x: line.midX, y: line.midY), line: line, screen: screen,
-                        visibleScreen: visible), "Hovering images keeps line visible")
+                        pointer: CGPoint(x: line.midX, y: line.midY), line: line, screen: screen), "Hovering images keeps line visible")
                 check(
                     ClotheslineGeometry.shouldStayOpen(
-                        pointer: CGPoint(x: line.midX, y: visible.maxY), line: line, screen: screen,
-                        visibleScreen: visible), "Pointer can cross the gap below menu bar")
+                        pointer: CGPoint(x: line.midX, y: visible.maxY), line: line, screen: screen), "Pointer can cross the gap below menu bar")
                 check(
                     !ClotheslineGeometry.shouldStayOpen(
-                        pointer: CGPoint(x: line.midX, y: line.minY - 30), line: line, screen: screen,
-                        visibleScreen: visible), "Leaving line permits retraction")
+                        pointer: CGPoint(x: line.midX, y: line.minY - 30), line: line, screen: screen), "Leaving line permits retraction")
                 check(
                     !ClotheslineGeometry.shouldStayOpen(
-                        pointer: CGPoint(x: screen.maxX + 10, y: line.midY), line: line, screen: screen,
-                        visibleScreen: visible), "Adjacent display does not keep line open")
+                        pointer: CGPoint(x: screen.maxX + 10, y: line.midY), line: line, screen: screen), "Adjacent display does not keep line open")
             }
+            let notched = CGRect(x: -1440, y: 100, width: 1440, height: 900)
+            let left = CGRect(x: -1440, y: 968, width: 637, height: 32)
+            let right = CGRect(x: -643, y: 968, width: 643, height: 32)
+            for scale in [0.5, 1, 2] {
+                let zone = ClotheslineGeometry.menuBarZone(screen: notched, visibleScreen: notched, leftArea: left,
+                                                        rightArea: right, widthScale: scale)
+                check(zone.midX == -723 && zone.width == 160 * scale && zone.minY == 968,
+                      "Trigger scales around the reported notch on an offset display")
+            }
+            var hover = try JSONDecoder().decode(Configuration.self, from: Data("{}".utf8))
+            check(hover.hoverWidthScale == 1 && !hover.revealOnIconHover, "Existing installs get the notch-only default")
+            hover.hoverWidthScale = 9
+            hover.revealOnIconHover = true
+            hover.sanitize()
+            let restored = try JSONDecoder().decode(Configuration.self, from: JSONEncoder().encode(hover))
+            check(restored.hoverWidthScale == 2 && restored.revealOnIconHover, "Custom hover settings are bounded and persisted")
             configuration.shelfWidth = 600
             let centered = ClotheslineGeometry.frame(
                 in: CGRect(x: -1920, y: 0, width: 1920, height: 1080), configuration: configuration)
