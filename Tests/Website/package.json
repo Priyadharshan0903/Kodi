@@ -1,0 +1,12 @@
+{
+  "name": "kodi-website-checks",
+  "private": true,
+  "scripts": {
+    "test": "node --test interactions.cjs",
+    "test:raster": "node --test raster.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0",
+    "playwright-core": "1.58.2"
+  }
+}

@@ -1,0 +1,52 @@
+# Kodi website
+
+The landing page is a static site in `website/`. It serves HTML, CSS, JavaScript and its assets directly. The capture controls load a bundled copy of html2canvas on first use. It is designed for GitHub Pages at `https://priyadharshan0903.github.io/Kodi/`.
+
+## Preview
+
+From the repository root, use an available port. For example,
+
+```sh
+python3 -m http.server 8743 --bind 127.0.0.1 --directory website
+```
+
+Open `http://127.0.0.1:8743/`. Use HTTP locally or HTTPS on GitHub Pages so the browser can load the capture module and export images.
+
+## Publish with GitHub Actions
+
+1. In the repository's **Settings → Pages**, select **GitHub Actions** as the build and deployment source.
+2. Push the website and `.github/workflows/pages.yml` to `master`, or run **Deploy website** from the Actions tab after the workflow is on the default branch.
+3. Wait for the validation and deployment jobs to finish. The deployment environment links to the published page.
+
+Pull requests validate without deploying. Changes to website files or the workflow on `master` trigger deployment. The artifact contains only `website/`. The actions are pinned to commit hashes. No hosting token or repository secret is needed.
+
+## Edit and check
+
+```sh
+python3 Tests/WebsiteChecks.py
+node --check website/script.js
+node --check website/playground.js
+node --check website/capture.js
+node --check website/markup.js
+npm ci --prefix Tests/Website
+npm test --prefix Tests/Website
+```
+
+The Python checks verify local asset links, repository-relative paths, fragment targets, image alternatives and dimensions, the social image, and the publication directory's contents and size. The Node tests use jsdom to exercise the page controls. With Chrome installed and the local preview running, use `npm run test:raster --prefix Tests/Website` to check real PNG dimensions and pixel colours for all three capture modes. GitHub Actions also runs this check before deployment. These are development-only dependencies and are not included in the published site or the native app.
+
+## Try the browser edition
+
+- **Screen** renders the current Kodi workspace into a PNG, including its windows and any visible clothesline. **Window** outlines the available windows. Click a window or focus its capture button and press Enter. Escape cancels.
+- **Selection** freezes the workspace. Drag out a rectangle, or use the arrow keys to move it and Shift + arrows to resize it. Enter adds the crop to the line. Cancel or Escape discards it. All three tools work within the page without screen sharing.
+- Open, drop or paste an image to add a local file. Hover over the menu bar or activate **Clothesline** to reveal the line. Choose a shot for Preview. Drag it to Basket or use the Keep button. Remove and Undo affect the line. An image kept in Basket stays there when removed from the line.
+- Preview supports saving the original file, copying image pixels where clipboard writes are supported, and sharing imported files where native file sharing is available. Open a full preview and choose **Mark up image** to draw on a copy.
+- Appearance presets, frames and attachments apply to the live line. Images and preferences last for the current page session. Download anything you wish to keep before reloading.
+- On macOS, Kodi watches the screenshot folder and displays new images beneath the menu bar. The website provides its own within-page capture tools for trying that workflow.
+
+Before publishing, exercise each capture mode on a narrow and a wide viewport, including an imported image in Preview and Basket. Verify that exported PNGs match the chosen content, that auto-hide and keyboard navigation work, and that assets resolve under the repository path.
+
+## Assets
+
+The website's mark is a print hanging from a peg. The Basket window uses the original basket illustration. The wooden peg follows the geometry in `Sources/WoodenPeg.swift`. The example images are synthetic. The self-hosted ocean photograph comes from [Unsplash](https://images.unsplash.com/photo-1518837695005-2083093ee35b).
+
+Geist's SIL Open Font License is in `website/assets/geist-OFL.txt`. The vendored html2canvas 1.4.1 distribution and MIT license are in `website/vendor/`. The installation link points to the source build.

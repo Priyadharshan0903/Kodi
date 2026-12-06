@@ -1,11 +1,15 @@
-import CoreGraphics
-import CoreText
+import AppKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-// Reuse the exact system basket glyph already used in Kodi's menu bar.
-// CoreText renders it without launching NSApplication or requiring a graphical session.
+let artworkURL = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("website/assets/line-mark.svg")
+guard let artwork = NSImage(contentsOf: artworkURL) else {
+    fatalError("Unable to load the hanging-photo artwork at \(artworkURL.path)")
+}
+artwork.cacheMode = .never
 let output = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "Assets")
 let iconset = output.appendingPathComponent("Kodi.iconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
@@ -25,15 +29,10 @@ for (name, pixels) in [
     else {
         fatalError("Unable to create icon context")
     }
-    let font = CTFontCreateWithName("AppleColorEmoji" as CFString, size * 0.84, nil)
-    let attributes: [NSAttributedString.Key: Any] = [
-        NSAttributedString.Key(kCTFontAttributeName as String): font
-    ]
-    let line = CTLineCreateWithAttributedString(NSAttributedString(string: "🧺", attributes: attributes))
-    let bounds = CTLineGetImageBounds(line, context)
-    context.textPosition = CGPoint(
-        x: (size - bounds.width) / 2 - bounds.minX, y: (size - bounds.height) / 2 - bounds.minY)
-    CTLineDraw(line, context)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    artwork.draw(in: CGRect(x: 0, y: 0, width: size, height: size))
+    NSGraphicsContext.restoreGraphicsState()
     guard let image = context.makeImage(),
         let destination = CGImageDestinationCreateWithURL(
             iconset.appendingPathComponent(name) as CFURL, UTType.png.identifier as CFString, 1, nil)
@@ -45,7 +44,7 @@ for (name, pixels) in [
 }
 try Data(contentsOf: iconset.appendingPathComponent("icon_512x512@2x.png")).write(
     to: output.appendingPathComponent("Kodi.png"), options: .atomic)
-print("Basket icon PNGs written to \(output.path)")
+print("Hanging-photo icon PNGs written to \(output.path)")
 
 // Modern ICNS is a container of typed PNG records. Package the generated sizes
 // directly, keeping this reproducible without iconutil's graphical services.
@@ -84,4 +83,4 @@ for index in 0..<CGImageSourceGetCount(source) {
 guard Set([16, 32, 64, 128, 256, 512, 1024]).isSubset(of: decodedSizes) else {
     fatalError("Missing icon sizes: \(decodedSizes)")
 }
-print("Verified macOS basket icon at \(decodedSizes.sorted()) pixels")
+print("Verified macOS hanging-photo icon at \(decodedSizes.sorted()) pixels")

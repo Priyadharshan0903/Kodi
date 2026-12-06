@@ -1,6 +1,10 @@
 # Kodi
 
-A native macOS screenshot clothesline. Rest the pointer in the middle of the menu bar, or over 🧺, and your screenshots drop into reach. Move away and the line slides back above the screen.
+A native macOS screenshot clothesline. Rest the pointer in the middle of the menu bar, or over the Kodi icon, and your screenshots drop into reach. Move away and the line slides back above the screen.
+
+## Website
+
+The product landing page lives in `website/`, with a browser edition for capturing its own desktop, opening local images, and collecting them on the clothesline. It also includes appearance controls and source-build instructions. Preview it locally and configure GitHub Pages using [the website guide](docs/website.md). The `Deploy website` workflow validates pull requests and publishes website changes from `master` once Pages is enabled.
 
 ## Run
 
@@ -14,16 +18,16 @@ Requires macOS 14 or later and the Xcode command line tools. No dependencies, se
 ./test.sh --packaging    # also verify clean packaging and failed-build preservation
 ```
 
-Builds for the current Mac's architecture with a macOS 14 deployment target. Launching a new build asks older `local.kodi` instances to quit. The original basket emoji is retained in the menu bar and packaged as the application icon for Finder and the application switcher.
+Builds for the current Mac's architecture with a macOS 14 deployment target. Launching a new build asks older `local.kodi` instances to quit. Finder, the menu bar, and Settings use the hanging-photo icon.
 
 ## Use the clothesline
 
-- Rest your pointer in the middle of the menu bar, or over the basket, for 0.3 seconds. The line drops down below the menu bar.
+- Rest your pointer in the middle of the menu bar, or over the Kodi icon, for 0.3 seconds. The line drops down below the menu bar.
 - Move onto a screenshot to use it. The line stays open while your pointer is over its area or crossing from the menu bar.
 - Move away to tuck the line out of sight after a short delay. The hidden window is removed and does not catch clicks.
 - Click a screenshot to open it. Drag it into another app to share the file.
 - Hover a screenshot and click the × button to move it to Trash. Right-click for Open, Show in Finder, Copy image, Copy file, and Move to Trash.
-- Opening Settings tucks the line away. Its Show/Hide clothesline button lets you reveal or hide the live line, and normal automatic hiding still applies. You can also show/hide the line from the 🧺 menu. Right-clicking an empty part of the line also offers Settings and Hide.
+- Opening Settings tucks the line away. Its Show/Hide clothesline button lets you reveal or hide the live line, and normal automatic hiding still applies. You can also show/hide the line from the Kodi menu. Right-clicking an empty part of the line also offers Settings and Hide.
 
 The desktop view draws only the clothesline, pegs, and screenshots. There is no enclosing panel, title bar, footer, or edge tab. The default is a full-display curved wire, original wooden pegs, borderless images, and a transparent background. Files stay in their source folder. Move to Trash uses macOS Trash and leaves recovery to Finder.
 
@@ -39,7 +43,7 @@ Settings keeps a scaled live preview above the scrolling controls, uses a fixed-
 
 Controls include image height, spacing, corner radius, paper border, attachment style and size, opacity, shadow, filenames, and line style/opacity. Every look floats directly on the desktop. Appearance presets preserve folder and reveal behavior preferences.
 
-Behavior includes menu-bar hover reveal, automatic hiding and delay, start tucked away, keep above windows, full-display or custom centered width, space below the menu bar, display selection, drop/retract animation, and sway. macOS Reduce Motion overrides animations. The initial state is hidden; hover over the basket to discover the line. Disable automatic hiding to leave it on screen.
+Behavior includes menu-bar hover reveal, automatic hiding and delay, start tucked away, keep above windows, full-display or custom centered width, space below the menu bar, display selection, drop/retract animation, and sway. macOS Reduce Motion overrides animations. The initial state is hidden; hover over the Kodi icon to discover the line. Disable automatic hiding to leave it on screen.
 
 Library includes a folder chooser, following the macOS screenshot folder, all-image mode, sorting, and a 10–500 screenshot display limit.
 
@@ -70,13 +74,13 @@ Core checks cover configuration recovery and persistence, migration, display geo
 
 ## App icon
 
-The basket in `Assets/Kodi.icns` is the same system emoji used in the menu bar. `CFBundleIconFile` embeds it in the app, and the running app also loads it explicitly. All icon sizes from 16 to 1024 pixels are provided. Regenerate the PNG/iconset/ICNS assets with:
+The app and website share the hanging-photo artwork in `website/assets/line-mark.svg`. The app loads the packaged `Assets/Kodi.icns` for Finder, the menu bar, and Settings. All icon sizes from 16 to 1024 pixels are provided. Regenerate the PNG/iconset/ICNS assets with:
 
 ```sh
 swift -module-cache-path .build/module-cache Scripts/make-icon.swift Assets
 ```
 
-The generator draws the system glyph through CoreText and packages standard PNG-backed ICNS records, then verifies every representation through macOS ImageIO. No graphical session or third-party image library is required.
+The generator renders the SVG at each size with AppKit, packages the PNGs in an ICNS file, and verifies each representation with ImageIO. No graphical session or third-party image library is required.
 
 The build assembles and verifies a fresh bundle before replacing `Kodi.app`, then updates its outer timestamp, so Finder notices resource changes. On first launch of each build, Kodi refreshes only its own Launch Services registration. This is needed when Finder previously cached the generic icon. `Scripts/refresh-icon.sh` performs the same targeted registration manually from a normal desktop terminal if needed.
 

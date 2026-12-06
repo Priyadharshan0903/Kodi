@@ -62,7 +62,10 @@ struct SettingsView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Text("🧺").font(.system(size: 30))
+                if let icon = NSApp.applicationIconImage {
+                    Image(nsImage: icon).resizable().scaledToFit()
+                        .frame(width: 32, height: 32).accessibilityHidden(true)
+                }
                 Text("Kodi").font(.system(size: 21, weight: .semibold))
             }.padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 26)
             ForEach(sections, id: \.0) { name, symbol in
@@ -195,7 +198,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 18) {
             settingGroup("Reveal & hide") {
                 helpText(
-                    "Hover in the middle of the menu bar or over 🧺 to reveal the line. Move onto your images to use them, or move away to tuck them out of sight."
+                    "Hover in the middle of the menu bar or over the Kodi icon to reveal the line. Move onto your images to use them, or move away to tuck them out of sight."
                 )
                 toggle("Reveal on menu-bar hover", isOn: $preferences.configuration.revealOnHover)
                 toggle("Hide when the pointer leaves", isOn: $preferences.configuration.autoHide)

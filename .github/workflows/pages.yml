@@ -1,0 +1,68 @@
+name: Deploy website
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "website/**"
+      - "Tests/WebsiteChecks.py"
+      - "Tests/Website/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "website/**"
+      - "Tests/WebsiteChecks.py"
+      - "Tests/Website/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check website files and links
+        run: python3 Tests/WebsiteChecks.py
+      - name: Check JavaScript syntax
+        run: |
+          node --check website/script.js
+          node --check website/playground.js
+          node --check website/capture.js
+          node --check website/markup.js
+      - name: Install website test dependencies
+        run: npm ci --prefix Tests/Website --ignore-scripts --no-audit --no-fund
+      - name: Check desktop playground interactions
+        run: npm test --prefix Tests/Website
+      - name: Check exported workspace pixels in Chrome
+        run: |
+          python3 -m http.server 8743 --bind 127.0.0.1 --directory website &
+          trap 'kill "$!"' EXIT
+          CHROME_PATH="$(command -v google-chrome)" npm run test:raster --prefix Tests/Website
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: website
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

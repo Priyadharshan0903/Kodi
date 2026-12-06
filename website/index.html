@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#102329" />
+    <meta
+      name="description"
+      content="Kodi hangs screenshots on a clothesline above your Mac. Try it in your browser with your own images and captures of the Kodi desktop."
+    />
+    <meta
+      property="og:title"
+      content="Kodi · A clothesline for your screenshots"
+    />
+    <meta
+      property="og:description"
+      content="Open your own images, take a screenshot and pull it down from the line."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:image"
+      content="https://priyadharshan0903.github.io/Kodi/assets/social.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://priyadharshan0903.github.io/Kodi/" />
+    <link rel="icon" href="assets/line-mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="script.js"></script>
+    <script defer src="playground.js"></script>
+    <script defer src="capture.js"></script>
+    <script defer src="markup.js"></script>
+    <title>Kodi · A clothesline for your screenshots</title>
+  </head>
+  <body>
+    <a class="skip" href="#desk-actions">Skip to capture controls</a>
+    <main>
+      <section
+        class="desk"
+        id="demo"
+        aria-labelledby="hero-title"
+        data-ui
+        data-preset="minimal"
+        data-clip="peg"
+        data-frame="borderless"
+      >
+        <header class="menubar">
+          <a class="wordmark" href="#demo"
+            ><img
+              src="assets/line-mark.svg"
+              width="30"
+              height="30"
+              alt=""
+            />Kodi</a
+          >
+          <nav aria-label="Desktop menu">
+            <a href="#appearance">Appearance</a><a href="#guide">Guide</a>
+          </nav>
+          <button
+            id="handle"
+            class="handle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="line"
+            aria-label="Show clothesline"
+          >
+            <i aria-hidden="true"></i><span>Clothesline</span
+            ><span aria-hidden="true">⌄</span>
+          </button>
+          <div class="menu-end">
+            <span class="session-light"></span>Browser edition
+            <a href="https://github.com/Priyadharshan0903/Kodi">GitHub ↗</a>
+          </div>
+        </header>
+        <div id="line" class="line" inert aria-hidden="true">
+          <svg
+            class="rope"
+            viewBox="0 0 1600 80"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path d="M-10 9 Q800 94 1610 9" />
+          </svg>
+          <div id="line-items" class="line-items"></div>
+          <p id="empty-line" hidden>
+            Your line is empty. Open an image or take a screenshot.
+          </p>
+        </div>
+        <div class="intro">
+          <button
+            type="button"
+            class="hero-line"
+            aria-label="Reveal the screenshot clothesline"
+            aria-controls="line"
+          >
+            <span
+              ><img
+                src="assets/sample-weekend.png"
+                width="960"
+                height="680"
+                alt=""
+            /></span>
+            <span
+              ><img src="assets/tide.jpg" width="1850" height="1233" alt=""
+            /></span>
+            <span
+              ><img
+                src="assets/sample-palette.png"
+                width="960"
+                height="680"
+                alt=""
+            /></span>
+          </button>
+          <h1 id="hero-title">Hang on to<br />that shot.</h1>
+          <p>
+            A clothesline for your screenshots. Hover over the menu bar to bring
+            them back into reach.
+          </p>
+          <div class="hero-actions">
+            <button type="button" data-import>
+              Open images <span aria-hidden="true">＋</span></button
+            ><a href="#install"
+              >Get Kodi for Mac <span aria-hidden="true">↗</span></a
+            >
+          </div>
+        </div>
+        <div class="window preview" id="preview" aria-label="Image preview">
+          <div class="titlebar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span
+            ><span>Preview</span
+            ><button
+              type="button"
+              id="enlarge"
+              aria-label="Enlarge image"
+              title="Enlarge image"
+            >
+              ⤢
+            </button>
+          </div>
+          <button
+            type="button"
+            id="preview-zoom"
+            class="preview-zoom"
+            aria-label="Open full image"
+          >
+            <img
+              id="preview-image"
+              src="assets/tide.jpg"
+              width="1850"
+              height="1233"
+              alt="Ocean swell at water level"
+            />
+          </button>
+          <div class="file-caption">
+            <strong id="filename">Low tide.jpg</strong
+            ><small id="dimensions">1850 × 1233</small>
+          </div>
+          <div class="file-actions">
+            <button id="copy-image" type="button">Copy image</button
+            ><button id="save-image" type="button">Save file ↓</button
+            ><button id="share-image" type="button" hidden>Share ↗</button>
+          </div>
+        </div>
+        <section
+          class="window basket"
+          id="basket"
+          aria-labelledby="basket-title"
+        >
+          <div class="titlebar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <h2 id="basket-title">Basket</h2>
+            <span id="basket-count">0</span>
+          </div>
+          <div class="basket-body">
+            <div class="basket-empty" id="basket-empty">
+              <img src="assets/kodi.png" width="44" height="44" alt="" />
+              <p>Drop a shot here<br />to keep it handy.</p>
+            </div>
+            <div id="kept"></div>
+            <button id="keep" type="button">
+              Keep selected image <span aria-hidden="true">＋</span>
+            </button>
+          </div>
+        </section>
+        <div class="dock-area" id="desk-actions">
+          <p class="dock-label" id="capture-help">Capture the Kodi desktop</p>
+          <div class="dock" role="group" aria-label="Take a screenshot">
+            <button type="button" data-mode="screen">
+              <span class="glyph monitor" aria-hidden="true"></span
+              >Screen</button
+            ><button type="button" data-mode="window">
+              <span class="glyph app-window" aria-hidden="true"></span
+              >Window</button
+            ><button type="button" data-mode="selection">
+              <span class="glyph selection" aria-hidden="true"></span
+              >Selection</button
+            ><span class="divider"></span
+            ><button
+              class="dock-import"
+              type="button"
+              data-import
+              aria-label="Import images"
+              title="Import images"
+            >
+              ＋
+            </button>
+          </div>
+          <button type="button" id="cancel-window" hidden>
+            Cancel window capture
+          </button>
+          <p id="status" role="status">
+            Choose the whole desktop, one window, or a region.
+          </p>
+        </div>
+        <div class="desk-foot">
+          <button
+            id="toggle-line"
+            type="button"
+            aria-controls="line"
+            aria-expanded="false"
+          >
+            Show line ↑</button
+          ><span id="line-count">3 images</span
+          ><button id="undo" hidden type="button">Undo remove</button
+          ><button
+            id="trash"
+            type="button"
+            title="Remove the selected image or drop a shot here"
+          >
+            Remove ↓</button
+          ><a href="#appearance">Explore Kodi ↓</a>
+        </div>
+        <input
+          hidden
+          id="import-files"
+          type="file"
+          multiple
+          accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp"
+        />
+      </section>
+      <noscript
+        ><p class="content">
+          Enable JavaScript to use Kodi in your browser. The Mac build
+          instructions are below.
+        </p></noscript
+      >
+      <section class="paper" id="appearance">
+        <div class="content settings-layout">
+          <div>
+            <h2>Make it<br />your line.</h2>
+            <p>
+              Hang images straight from a wooden peg, add a paper frame, or let
+              the pictures stand alone.
+            </p>
+            <div
+              id="presets"
+              class="segmented"
+              role="group"
+              aria-label="Appearance preset"
+            >
+              <button type="button" data-look="minimal" aria-pressed="true">
+                Minimal</button
+              ><button type="button" data-look="gallery" aria-pressed="false">
+                Gallery</button
+              ><button type="button" data-look="original" aria-pressed="false">
+                Original
+              </button>
+            </div>
+          </div>
+          <div class="settings-window" data-ui>
+            <div
+              id="mini"
+              data-clip="peg"
+              data-frame="borderless"
+              data-preset="minimal"
+            >
+              <div class="mini-print">
+                <i class="clip"></i
+                ><img
+                  src="assets/sample-palette.png"
+                  width="960"
+                  height="680"
+                  alt="Preview of your frame and attachment"
+                />
+              </div>
+            </div>
+            <div class="settings-controls">
+              <label
+                >Frame
+                <select id="frame">
+                  <option value="borderless">Borderless</option>
+                  <option value="border">Fine border</option>
+                  <option value="paper">Photo paper</option>
+                </select></label
+              ><label
+                >Attachment
+                <select id="clip">
+                  <option value="peg">Wooden peg</option>
+                  <option value="binder">Binder clip</option>
+                  <option value="tab">Small tab</option>
+                  <option value="none">None</option>
+                </select></label
+              ><label
+                >Hide when I move away
+                <input type="checkbox" id="autohide" checked
+              /></label>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="guide content" id="guide">
+        <h2>Using Kodi.</h2>
+        <div>
+          <details open>
+            <summary>How do I use the browser edition?</summary>
+            <p>
+              Screen captures the Kodi desktop on this page. Window lets you
+              pick Preview or Basket. With Selection, drag around the area you
+              want to keep. You can also open, drop, or paste your own images.
+              Hover over the menu bar to find them on the line.
+            </p>
+          </details>
+          <details>
+            <summary>Where do my images go?</summary>
+            <p>
+              Images stay in memory in this tab. Save a file to keep it after
+              closing the page. Removing an image from the line leaves the
+              original on your device.
+            </p>
+          </details>
+          <details>
+            <summary>What changes on the Mac?</summary>
+            <p>
+              Kodi follows your screenshot folder and hangs new images beneath
+              the macOS menu bar. Drag a file into another app, reveal it in
+              Finder, or move the original to macOS Trash.
+            </p>
+          </details>
+        </div>
+      </section>
+      <section id="install" class="install">
+        <div class="content build-layout">
+          <div>
+            <h2>On your Mac.</h2>
+            <p>
+              Build Kodi with the Xcode command line tools and Swift 6 on macOS
+              14 or later.
+            </p>
+            <a href="https://github.com/Priyadharshan0903/Kodi#run"
+              >Read the build instructions ↗</a
+            >
+          </div>
+          <div class="terminal">
+            <div class="titlebar">
+              <span>Terminal</span
+              ><button id="copy-commands" type="button">Copy commands</button>
+            </div>
+            <pre><code id="commands">git clone https://github.com/Priyadharshan0903/Kodi.git
+cd Kodi
+./build.sh</code></pre>
+            <p id="copy-status" role="status"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="content">
+      <a href="#demo" class="wordmark"
+        ><img src="assets/line-mark.svg" width="28" height="28" alt="" />Kodi</a
+      ><a href="https://github.com/Priyadharshan0903/Kodi/issues">Feedback ↗</a
+      ><a href="https://images.unsplash.com/photo-1518837695005-2083093ee35b"
+        >Ocean photograph · Unsplash ↗</a
+      >
+    </footer>
+    <dialog id="viewer" aria-labelledby="viewer-name">
+      <header>
+        <strong id="viewer-name">Image</strong
+        ><button type="button" data-close>Close ×</button>
+      </header>
+      <img
+        id="full-image"
+        src="assets/tide.jpg"
+        alt="Selected image"
+        width="1850"
+        height="1233"
+      />
+      <canvas id="ink" aria-label="Draw on the selected image" hidden></canvas>
+      <div class="viewer-actions">
+        <button type="button" id="mark">Mark up image</button>
+        <div id="ink-tools" hidden>
+          <label
+            >Pen <input type="color" id="ink-color" value="#e45940" /></label
+          ><button id="ink-undo" type="button" disabled>Undo stroke</button
+          ><button id="ink-save" type="button" disabled>Save a copy</button>
+        </div>
+        <span id="ink-status" role="status"></span>
+      </div>
+    </dialog>
+    <dialog id="crop-dialog" aria-labelledby="crop-title">
+      <header>
+        <div>
+          <strong id="crop-title">Capture a selection</strong>
+          <p id="crop-help">
+            Drag across the Kodi desktop. Arrow keys move the selection. Shift
+            and arrows resize it.
+          </p>
+        </div>
+        <button type="button" data-close>Cancel</button>
+      </header>
+      <div class="crop-area">
+        <div
+          id="crop-surface"
+          tabindex="0"
+          role="group"
+          aria-label="Select screenshot area"
+          aria-describedby="crop-help"
+        >
+          <canvas id="frozen"></canvas>
+          <div id="crop-box"></div>
+        </div>
+      </div>
+      <div class="crop-footer">
+        <output id="crop-size"></output
+        ><button id="crop-save" type="button">Add to clothesline ↗</button>
+      </div>
+    </dialog>
+  </body>
+</html>
