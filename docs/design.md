@@ -20,8 +20,14 @@ The wooden peg is drawn in `Sources/WoodenPeg.swift`. Small metal tabs, outlined
 
 ## Loading and caching
 
-Directory notifications trigger debounced background scans. A slower safety scan runs while the line or Settings is visible to detect in-place edits. Thumbnail decoding uses two background workers and an orientation-aware downsampling pipeline. Cache keys include the file path, modification time, size, and requested resolution. Offscreen views release decoded images.
+Directory notifications trigger debounced background scans. A slower safety scan runs while the line or Settings is visible to detect in-place edits. Thumbnail decoding uses two background workers and an orientation-aware downsampling pipeline. Cache keys include the file path, inode identity, modification/change times, size, and requested resolution. Offscreen views release decoded images.
 
 ## Application identity
 
 The basket glyph is used in the menu bar, Settings, and the bundled application icon. The icon generator packages multiple PNG resolutions into an ICNS resource and verifies them through ImageIO. The build updates the outer bundle timestamp, and the app refreshes its own Launch Services registration once per build so Finder can notice icon changes.
+
+## File operations and preferences
+
+`ScreenshotFile.swift` owns descriptor-based reads, revision checks, byte/pixel limits, image type validation, and PNG clipboard preparation. `ScreenshotStore` coordinates these operations and reports errors; SwiftUI tiles receive action handlers instead of performing filesystem or clipboard work. Only one explicit screenshot action runs at a time, while thumbnail decoding uses its own two-worker queue.
+
+`Preferences` validates updates before saving. Its decoder recovers missing or invalid fields independently to preserve unrelated settings across versions. A small storage interface lets tests and the preview renderer use memory-backed preferences. The preview has its own application delegate and fixture source, so it never constructs the normal app controller or monitors the screenshot folder. Visibility-driven refresh tasks and directory watchers stop when the store shuts down.

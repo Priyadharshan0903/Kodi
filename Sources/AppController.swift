@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
 import Combine
 import CoreServices
+import SwiftUI
 
 final class ShelfPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -34,34 +34,49 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSScreen.screens.first { $0.kodiID == preferences.configuration.screenID } ?? NSScreen.screens.first
     }
     private var lineFrame: CGRect? {
-        screen.map { ClotheslineGeometry.frame(in: $0.visibleFrame, configuration: preferences.configuration) }
+        screen.map {
+            ClotheslineGeometry.frame(in: $0.visibleFrame, configuration: preferences.configuration)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let index = CommandLine.arguments.firstIndex(of: "--preview"), CommandLine.arguments.count > index + 1 {
-            PreviewRenderer.run(directory: CommandLine.arguments[index + 1]); return
-        }
         for application in NSRunningApplication.runningApplications(withBundleIdentifier: "local.kodi")
-            where application.processIdentifier != ProcessInfo.processInfo.processIdentifier { application.terminate() }
-        panel = ShelfPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        where application.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            application.terminate()
+        }
+        panel = ShelfPanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+            defer: false)
         panel.title = "Kodi Clothesline"
-        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
-        panel.hidesOnDeactivate = false; panel.isReleasedWhenClosed = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
         panel.acceptsMouseMovedEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let hosting = FirstClickView(rootView: ShelfView(preferences: preferences, store: store, state: state,
-            actions: ShelfActions(settings: showSettings, fold: hideFromMenu, chooseFolder: chooseFolder,
-                                  interaction: { [weak self] _ in self?.updatePointer() })))
+        let hosting = FirstClickView(
+            rootView: ShelfView(
+                preferences: preferences, store: store, state: state,
+                actions: ShelfActions(
+                    settings: showSettings, fold: hideFromMenu, chooseFolder: chooseFolder,
+                    interaction: { [weak self] _ in self?.updatePointer() })))
         hosting.sizingOptions = []
         panel.contentView = hosting
-        if let iconURL = Bundle.main.url(forResource: "Kodi", withExtension: "icns"), let icon = NSImage(contentsOf: iconURL) {
+        if let iconURL = Bundle.main.url(forResource: "Kodi", withExtension: "icns"),
+            let icon = NSImage(contentsOf: iconURL)
+        {
             NSApplication.shared.applicationIconImage = icon
         }
         refreshApplicationRegistration()
         makeMenu()
-        subscription = preferences.$configuration.dropFirst().debounce(for: .milliseconds(80), scheduler: RunLoop.main)
-            .sink { [weak self] _ in self?.applyConfiguration() }
-        NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        subscription = preferences.changes.dropFirst().debounce(
+            for: .milliseconds(80), scheduler: RunLoop.main
+        )
+        .sink { [weak self] _ in self?.applyConfiguration() }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screenChanged),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
         applyConfiguration()
         installHoverMonitoring()
         setExpanded(!preferences.configuration.startFolded, animated: false)
@@ -73,8 +88,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let key = "kodi.finderIcon.registeredBuild"
         guard !version.isEmpty, UserDefaults.standard.string(forKey: key) != version else { return }
         let result = LSRegisterURL(Bundle.main.bundleURL as CFURL, true)
-        if result == noErr { UserDefaults.standard.set(version, forKey: key) }
-        else { NSLog("Kodi: application registration refresh failed (%d)", result) }
+        if result == noErr {
+            UserDefaults.standard.set(version, forKey: key)
+        } else {
+            NSLog("Kodi: application registration refresh failed (%d)", result)
+        }
     }
 
     private func makeMenu() {
@@ -83,7 +101,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem.button?.toolTip = "Kodi · Hover in the menu bar to reveal your clothesline"
         let menu = NSMenu()
         func add(_ title: String, _ selector: Selector, _ key: String = "") {
-            let item = NSMenuItem(title: title, action: selector, keyEquivalent: key); item.target = self; menu.addItem(item)
+            let item = NSMenuItem(title: title, action: selector, keyEquivalent: key)
+            item.target = self
+            menu.addItem(item)
         }
         add("Show / Hide clothesline", #selector(toggle), "k")
         add("Settings…", #selector(settingsAction), ",")
@@ -114,9 +134,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func isRevealZone(_ point: CGPoint) -> Bool {
         guard let screen else { return false }
-        if ClotheslineGeometry.menuBarZone(screen: screen.frame, visibleScreen: screen.visibleFrame).contains(point) { return true }
+        if ClotheslineGeometry.menuBarZone(screen: screen.frame, visibleScreen: screen.visibleFrame).contains(
+            point)
+        {
+            return true
+        }
         if let button = statusItem?.button, let window = button.window {
-            return window.convertToScreen(button.convert(button.bounds, to: nil)).insetBy(dx: -4, dy: -2).contains(point)
+            return window.convertToScreen(button.convert(button.bounds, to: nil)).insetBy(dx: -4, dy: -2)
+                .contains(point)
         }
         return false
     }
@@ -127,17 +152,25 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let overMenuBar = isRevealZone(pointer)
         if !overMenuBar { hoverSuppressed = false }
         if state.expanded {
-            if ClotheslineGeometry.shouldStayOpen(pointer: pointer, line: frame, screen: screen.frame, visibleScreen: screen.visibleFrame) || overMenuBar {
-                hiddenWork?.cancel(); hiddenWork = nil
-            } else { scheduleHideIfNeeded() }
+            if ClotheslineGeometry.shouldStayOpen(
+                pointer: pointer, line: frame, screen: screen.frame, visibleScreen: screen.visibleFrame)
+                || overMenuBar
+            {
+                hiddenWork?.cancel()
+                hiddenWork = nil
+            } else {
+                scheduleHideIfNeeded()
+            }
         } else if !overMenuBar || !preferences.configuration.revealOnHover || hoverSuppressed {
-            hoverWork?.cancel(); hoverWork = nil
+            hoverWork?.cancel()
+            hoverWork = nil
         } else if hoverWork == nil && NSEvent.pressedMouseButtons == 0 {
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.hoverWork = nil
                 guard self.isRevealZone(NSEvent.mouseLocation), NSEvent.pressedMouseButtons == 0,
-                      !self.hoverSuppressed, self.preferences.configuration.revealOnHover else { return }
+                    !self.hoverSuppressed, self.preferences.configuration.revealOnHover
+                else { return }
                 self.setExpanded(true)
             }
             hoverWork = work
@@ -147,22 +180,35 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func applyConfiguration() {
         store.configure(preferences.configuration)
-        panel.level = preferences.configuration.keepOnTop ? .floating : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        panel.level =
+            preferences.configuration.keepOnTop
+            ? .floating : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         place()
-        hiddenWork?.cancel(); hiddenWork = nil
-        hoverWork?.cancel(); hoverWork = nil
+        hiddenWork?.cancel()
+        hiddenWork = nil
+        hoverWork?.cancel()
+        hoverWork = nil
         updatePointer()
     }
-    @objc private func screenChanged() { place(); updatePointer() }
+    @objc private func screenChanged() {
+        place()
+        updatePointer()
+    }
     private func place() {
         guard let frame = lineFrame else { return }
         let height = frame.height * progress
-        state.fullHeight = frame.height; state.visibleHeight = height
+        state.fullHeight = frame.height
+        state.visibleHeight = height
         // Reveal inside the area below the menu bar, with nothing drawn onto a display above it.
-        panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - max(1, height), width: frame.width, height: max(1, height)), display: true)
+        panel.setFrame(
+            NSRect(x: frame.minX, y: frame.maxY - max(1, height), width: frame.width, height: max(1, height)),
+            display: true)
     }
     @objc private func toggle() { state.expanded ? hideFromMenu() : setExpanded(true) }
-    private func hideFromMenu() { hoverSuppressed = true; setExpanded(false) }
+    private func hideFromMenu() {
+        hoverSuppressed = true
+        setExpanded(false)
+    }
     @objc private func settingsAction() { showSettings() }
     @objc private func folderAction() { chooseFolder() }
     @objc private func openFolderAction() { NSWorkspace.shared.open(store.folder) }
@@ -171,17 +217,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func setExpanded(_ expanded: Bool, animated: Bool = true) {
         guard panel != nil else { return }
-        hiddenWork?.cancel(); hiddenWork = nil
-        hoverWork?.cancel(); hoverWork = nil
+        hiddenWork?.cancel()
+        hiddenWork = nil
+        hoverWork?.cancel()
+        hoverWork = nil
         animationGeneration += 1
         let generation = animationGeneration
         let previous = progress
         let target: CGFloat = expanded ? 1 : 0
-        state.expanded = expanded; state.transitioning = true
+        state.expanded = expanded
+        state.transitioning = true
         store.setVisible(expanded || settingsOpen)
-        if expanded { panel.ignoresMouseEvents = false; panel.orderFrontRegardless() }
-        else { panel.ignoresMouseEvents = true }
-        let animate = animated && preferences.configuration.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if expanded {
+            panel.ignoresMouseEvents = false
+            panel.orderFrontRegardless()
+        } else {
+            panel.ignoresMouseEvents = true
+        }
+        let animate =
+            animated && preferences.configuration.animate
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if animate && abs(previous - target) > 0.001 {
             let started = ProcessInfo.processInfo.systemUptime
             Task { @MainActor [weak self] in
@@ -191,33 +246,49 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     let eased = t * t * (3 - 2 * t)
                     self.progress = previous + (target - previous) * eased
                     self.place()
-                    if t >= 1 { self.finishTransition(expanded); break }
+                    if t >= 1 {
+                        self.finishTransition(expanded)
+                        break
+                    }
                     try? await Task.sleep(for: .milliseconds(16))
                 }
             }
         } else {
-            progress = target; place(); finishTransition(expanded)
+            progress = target
+            place()
+            finishTransition(expanded)
         }
     }
     private func finishTransition(_ expanded: Bool) {
         state.transitioning = false
-        if !expanded { panel.orderOut(nil) }
-        else { scheduleHideIfNeeded() }
+        if !expanded { panel.orderOut(nil) } else { scheduleHideIfNeeded() }
     }
     private func scheduleHideIfNeeded() {
-        guard hiddenWork == nil, preferences.configuration.autoHide, state.expanded, !settingsOpen, !choosingFolder,
-              let screen, let frame = lineFrame else { return }
+        guard hiddenWork == nil, preferences.configuration.autoHide, state.expanded, !settingsOpen,
+            !choosingFolder,
+            let screen, let frame = lineFrame
+        else { return }
         let point = NSEvent.mouseLocation
-        guard !ClotheslineGeometry.shouldStayOpen(pointer: point, line: frame, screen: screen.frame, visibleScreen: screen.visibleFrame), !isRevealZone(point) else { return }
+        guard
+            !ClotheslineGeometry.shouldStayOpen(
+                pointer: point, line: frame, screen: screen.frame, visibleScreen: screen.visibleFrame),
+            !isRevealZone(point)
+        else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.hiddenWork = nil
             guard !self.settingsOpen, !self.choosingFolder else { return }
-            if NSEvent.pressedMouseButtons != 0 || RunLoop.current.currentMode == .eventTracking { self.scheduleHideIfNeeded(); return }
+            if NSEvent.pressedMouseButtons != 0 || RunLoop.current.currentMode == .eventTracking {
+                self.scheduleHideIfNeeded()
+                return
+            }
             // Recheck the current pointer position; it may have returned without another delivered event.
             guard let display = self.screen, let line = self.lineFrame,
-                  !ClotheslineGeometry.shouldStayOpen(pointer: NSEvent.mouseLocation, line: line, screen: display.frame, visibleScreen: display.visibleFrame),
-                  !self.isRevealZone(NSEvent.mouseLocation) else { return }
+                !ClotheslineGeometry.shouldStayOpen(
+                    pointer: NSEvent.mouseLocation, line: line, screen: display.frame,
+                    visibleScreen: display.visibleFrame),
+                !self.isRevealZone(NSEvent.mouseLocation)
+            else { return }
             self.setExpanded(false)
         }
         hiddenWork = work
@@ -225,39 +296,61 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func showSettings() {
-        hiddenWork?.cancel(); hiddenWork = nil; settingsOpen = true; store.setVisible(true)
+        hiddenWork?.cancel()
+        hiddenWork = nil
+        settingsOpen = true
+        store.setVisible(true)
         if settingsWindow == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 940, height: 760),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
+            )
             window.title = "Kodi Settings"
-            window.contentView = NSHostingView(rootView: SettingsView(preferences: preferences, store: store, chooseFolder: chooseFolder, reveal: { [weak self] in self?.setExpanded(true) }))
+            window.contentView = NSHostingView(
+                rootView: SettingsView(
+                    preferences: preferences, store: store, chooseFolder: chooseFolder,
+                    reveal: { [weak self] in self?.setExpanded(true) }))
             window.minSize = NSSize(width: 900, height: 680)
             window.appearance = NSAppearance(named: .darkAqua)
-            window.isReleasedWhenClosed = false; window.delegate = self
-            window.center(); settingsWindow = window
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            settingsWindow = window
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
-        settingsOpen = false; store.setVisible(state.expanded); updatePointer()
+        settingsOpen = false
+        store.setVisible(state.expanded)
+        updatePointer()
     }
     func chooseFolder() {
-        hiddenWork?.cancel(); hiddenWork = nil; choosingFolder = true
+        hiddenWork?.cancel()
+        hiddenWork = nil
+        choosingFolder = true
         let picker = NSOpenPanel()
         picker.title = "Choose your screenshot folder"
-        picker.canChooseDirectories = true; picker.canChooseFiles = false
-        picker.allowsMultipleSelection = false; picker.directoryURL = store.folder
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = false
+        picker.allowsMultipleSelection = false
+        picker.directoryURL = store.folder
         NSApplication.shared.activate(ignoringOtherApps: true)
         if picker.runModal() == .OK, let url = picker.url {
-            preferences.configuration.customFolder = url.path; store.configure(preferences.configuration)
+            preferences.configuration.customFolder = url.path
+            store.configure(preferences.configuration)
         }
-        choosingFolder = false; updatePointer()
+        choosingFolder = false
+        updatePointer()
     }
     func applicationWillTerminate(_ notification: Notification) {
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        store.shutdown()
+        animationGeneration += 1
         hoverFallback?.invalidate()
-        hiddenWork?.cancel(); hoverWork?.cancel()
+        hiddenWork?.cancel()
+        hoverWork?.cancel()
     }
 }

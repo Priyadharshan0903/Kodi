@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var preferences: Preferences
@@ -8,10 +8,12 @@ struct SettingsView: View {
     var reveal: () -> Void = {}
     @State private var section = "Appearance"
     @State private var confirmReset = false
-    private let sections = [("Appearance", "paintbrush"), ("Behavior", "arrow.down.to.line"), ("Library", "photo.stack")]
+    private let sections = [
+        ("Appearance", "paintbrush"), ("Behavior", "arrow.down.to.line"), ("Library", "photo.stack"),
+    ]
     private let muted = Color(white: 0.70)
     private let sidebarWidth: CGFloat = 208
-    private var c: Configuration { preferences.configuration }
+    private var configuration: Configuration { preferences.configuration }
 
     var body: some View {
         GeometryReader { geometry in
@@ -32,9 +34,13 @@ struct SettingsView: View {
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
-                            if section == "Appearance" { appearance }
-                            else if section == "Behavior" { behavior }
-                            else { library }
+                            if section == "Appearance" {
+                                appearance
+                            } else if section == "Behavior" {
+                                behavior
+                            } else {
+                                library
+                            }
                         }.padding(.horizontal, 24).padding(.bottom, 24)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -47,7 +53,9 @@ struct SettingsView: View {
         .frame(minWidth: 880, minHeight: 640)
         .confirmationDialog("Reset appearance to Minimal?", isPresented: $confirmReset) {
             Button("Reset appearance") { preferences.configuration.apply(.minimal) }
-        } message: { Text("Your folder and reveal behavior will be kept.") }
+        } message: {
+            Text("Your folder and reveal behavior will be kept.")
+        }
     }
 
     private var sidebar: some View {
@@ -57,7 +65,9 @@ struct SettingsView: View {
                 Text("Kodi").font(.system(size: 21, weight: .semibold))
             }.padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 26)
             ForEach(sections, id: \.0) { name, symbol in
-                Button { section = name } label: {
+                Button {
+                    section = name
+                } label: {
                     HStack(spacing: 10) {
                         Image(systemName: symbol).font(.system(size: 14)).frame(width: 18)
                         Text(name).font(.system(size: 13, weight: section == name ? .semibold : .regular))
@@ -65,7 +75,10 @@ struct SettingsView: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 12).frame(height: 36)
-                    .background(section == name ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 7))
+                    .background(
+                        section == name ? Color.white.opacity(0.08) : .clear,
+                        in: RoundedRectangle(cornerRadius: 7)
+                    )
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain).foregroundStyle(section == name ? .white : muted)
             }
@@ -93,7 +106,8 @@ struct SettingsView: View {
     private var appearance: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 8) {
-                Text("Presets").font(.system(size: 12, weight: .medium)).foregroundStyle(muted).padding(.trailing, 6)
+                Text("Presets").font(.system(size: 12, weight: .medium)).foregroundStyle(muted).padding(
+                    .trailing, 6)
                 ForEach(AppearancePreset.allCases) { preset in
                     Button(preset.rawValue) { preferences.configuration.apply(preset) }.controlSize(.regular)
                 }
@@ -103,47 +117,71 @@ struct SettingsView: View {
             settingGroup("Images & attachments") {
                 choice("Frame", selection: $preferences.configuration.frame)
                 choice("Attachment", selection: $preferences.configuration.attachment)
-                slider("Image height", value: $preferences.configuration.imageHeight, range: 72...220, unit: "pt")
+                slider(
+                    "Image height", value: $preferences.configuration.imageHeight, range: 72...220, unit: "pt"
+                )
                 slider("Spacing", value: $preferences.configuration.spacing, range: 8...48, unit: "pt")
-                slider("Corner radius", value: $preferences.configuration.cornerRadius, range: 0...24, unit: "pt")
-                if c.frame == .photo { slider("Paper border", value: $preferences.configuration.paperWidth, range: 2...16, unit: "pt") }
-                if c.attachment != .none { slider("Attachment size", value: $preferences.configuration.clipScale, range: 0.4...1.2, percent: true) }
-                slider("Image opacity", value: $preferences.configuration.imageOpacity, range: 0.4...1, percent: true)
+                slider(
+                    "Corner radius", value: $preferences.configuration.cornerRadius, range: 0...24, unit: "pt"
+                )
+                if configuration.frame == .photo {
+                    slider(
+                        "Paper border", value: $preferences.configuration.paperWidth, range: 2...16,
+                        unit: "pt")
+                }
+                if configuration.attachment != .none {
+                    slider(
+                        "Attachment size", value: $preferences.configuration.clipScale, range: 0.4...1.2,
+                        percent: true)
+                }
+                slider(
+                    "Image opacity", value: $preferences.configuration.imageOpacity, range: 0.4...1,
+                    percent: true)
                 slider("Shadow", value: $preferences.configuration.shadow, range: 0...0.5, percent: true)
                 toggle("Show filenames", isOn: $preferences.configuration.showNames)
             }
             settingGroup("Clothesline") {
                 choice("Line style", selection: $preferences.configuration.rail)
-                if c.rail != .none { slider("Line opacity", value: $preferences.configuration.railOpacity, range: 0...1, percent: true) }
+                if configuration.rail != .none {
+                    slider(
+                        "Line opacity", value: $preferences.configuration.railOpacity, range: 0...1,
+                        percent: true)
+                }
             }
-            Text("Original uses the wooden pegs and white photo paper.").font(.system(size: 11)).foregroundStyle(muted)
+            Text("Original uses the wooden pegs and white photo paper.").font(.system(size: 11))
+                .foregroundStyle(muted)
         }
     }
 
     private func preview(width: CGFloat) -> some View {
         // Fit all three previews, even with the largest images and widest paper frame.
         let count = max(1, min(3, store.shots.count))
-        let maximumCardWidth = c.imageHeight * 2.4 + (c.frame == .photo ? c.paperWidth * 2 : 0)
-        let naturalWidth = CGFloat(count) * maximumCardWidth + CGFloat(count - 1) * c.spacing
+        let maximumCardWidth =
+            configuration.imageHeight * 2.4
+            + (configuration.frame == .photo ? configuration.paperWidth * 2 : 0)
+        let naturalWidth = CGFloat(count) * maximumCardWidth + CGFloat(count - 1) * configuration.spacing
         let scale = min(0.72, width / max(1, naturalWidth))
-        let height = c.cardHeight + 46
+        let height = configuration.cardHeight + 46
         return VStack(alignment: .leading, spacing: 8) {
             Text("Live preview").font(.system(size: 11, weight: .medium)).foregroundStyle(muted)
             Group {
                 if store.shots.isEmpty {
                     VStack(spacing: 8) {
-                        Attachment(style: c.attachment, scale: c.clipScale)
+                        Attachment(style: configuration.attachment, scale: configuration.clipScale)
                         Text("Your screenshots will appear here").font(.system(size: 12))
                     }.frame(width: width, height: 120)
                 } else {
-                    ScreenshotStrip(configuration: c, shots: Array(store.shots.prefix(3)), centersShortCollection: true)
-                        .frame(width: width / scale, height: height)
-                        .scaleEffect(scale, anchor: .topLeading)
-                        .frame(width: width, height: height * scale, alignment: .topLeading)
-                        .clipped()
+                    ScreenshotStrip(
+                        configuration: configuration, shots: Array(store.shots.prefix(3)),
+                        centersShortCollection: true
+                    )
+                    .frame(width: width / scale, height: height)
+                    .scaleEffect(scale, anchor: .topLeading)
+                    .frame(width: width, height: height * scale, alignment: .topLeading)
+                    .clipped()
                 }
             }
-            .foregroundStyle(c.ink)
+            .foregroundStyle(configuration.ink)
             .background(Color(white: 0.17), in: RoundedRectangle(cornerRadius: 9))
             .allowsHitTesting(false)
         }
@@ -152,21 +190,41 @@ struct SettingsView: View {
     private var behavior: some View {
         VStack(alignment: .leading, spacing: 18) {
             settingGroup("Reveal & hide") {
-                helpText("Hover in the middle of the menu bar or over 🧺 to reveal the line. Move onto your images to use them, or move away to tuck them out of sight.")
+                helpText(
+                    "Hover in the middle of the menu bar or over 🧺 to reveal the line. Move onto your images to use them, or move away to tuck them out of sight."
+                )
                 toggle("Reveal on menu-bar hover", isOn: $preferences.configuration.revealOnHover)
                 toggle("Hide when the pointer leaves", isOn: $preferences.configuration.autoHide)
-                if c.autoHide { slider("Hide after", value: $preferences.configuration.hideDelay, range: 0.2...5, unit: "s") }
+                if configuration.autoHide {
+                    slider(
+                        "Hide after", value: $preferences.configuration.hideDelay, range: 0.2...5, unit: "s")
+                }
                 toggle("Start tucked away", isOn: $preferences.configuration.startFolded)
                 toggle("Keep above other windows", isOn: $preferences.configuration.keepOnTop)
             }
             settingGroup("Position") {
-                toggle("Use full display width", isOn: Binding(get: { c.shelfWidth == 0 }, set: { preferences.configuration.shelfWidth = $0 ? 0 : 1200 }))
-                if c.shelfWidth != 0 { slider("Clothesline width", value: $preferences.configuration.shelfWidth, range: 420...3200, unit: "pt") }
-                slider("Space below menu bar", value: Binding(get: { c.verticalPosition * 72 }, set: { preferences.configuration.verticalPosition = $0 / 72 }), range: 0...72, unit: "pt")
+                toggle(
+                    "Use full display width",
+                    isOn: Binding(
+                        get: { configuration.shelfWidth == 0 },
+                        set: { preferences.configuration.shelfWidth = $0 ? 0 : 1200 }))
+                if configuration.shelfWidth != 0 {
+                    slider(
+                        "Clothesline width", value: $preferences.configuration.shelfWidth, range: 420...3200,
+                        unit: "pt")
+                }
+                slider(
+                    "Space below menu bar",
+                    value: Binding(
+                        get: { configuration.verticalPosition * 72 },
+                        set: { preferences.configuration.verticalPosition = $0 / 72 }), range: 0...72,
+                    unit: "pt")
                 row("Display") {
                     Picker("Display", selection: $preferences.configuration.screenID) {
                         Text("Primary display").tag("primary")
-                        ForEach(NSScreen.screens, id: \.kodiID) { screen in Text(screen.localizedName).tag(screen.kodiID) }
+                        ForEach(NSScreen.screens, id: \.kodiID) { screen in
+                            Text(screen.localizedName).tag(screen.kodiID)
+                        }
                     }.labelsHidden().frame(maxWidth: .infinity)
                 }
                 helpText("Disconnected displays fall back to the primary display.")
@@ -186,17 +244,23 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true).padding(.vertical, 8)
                 HStack {
                     Button("Choose folder…", action: chooseFolder)
-                    Button("Use macOS location") { preferences.configuration.customFolder = "" }.disabled(c.customFolder.isEmpty)
+                    Button("Use macOS location") { preferences.configuration.customFolder = "" }.disabled(
+                        configuration.customFolder.isEmpty)
                 }.padding(.bottom, 8)
-                helpText(c.customFolder.isEmpty ? "Following the macOS screenshot location." : "Using your selected folder.")
+                helpText(
+                    configuration.customFolder.isEmpty
+                        ? "Following the macOS screenshot location." : "Using your selected folder.")
                 toggle("Include all images", isOn: $preferences.configuration.includeAllImages)
                 helpText("Include imported images and screenshots without capture metadata.")
             }
             settingGroup("Collection") {
                 choice("Sort order", selection: $preferences.configuration.sortOrder)
                 row("Screenshot limit") {
-                    Stepper("\(c.maximumShots)", value: $preferences.configuration.maximumShots, in: 10...500, step: 10)
-                        .monospacedDigit().fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
+                    Stepper(
+                        "\(configuration.maximumShots)", value: $preferences.configuration.maximumShots,
+                        in: 10...500, step: 10
+                    )
+                    .monospacedDigit().fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 helpText("Files in your folder are kept when you change this limit.")
                 Button("Refresh screenshots") { store.reload() }.padding(.top, 10)
@@ -204,7 +268,9 @@ struct SettingsView: View {
         }
     }
 
-    private func settingGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func settingGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content)
+        -> some View
+    {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.system(size: 13, weight: .semibold)).padding(.bottom, 10)
             content()
@@ -234,21 +300,33 @@ struct SettingsView: View {
         HStack {
             Text(title).font(.system(size: 12)).lineLimit(1)
             Spacer(minLength: 12)
-            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).accessibilityLabel(title)
+            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                .accessibilityLabel(title)
         }.frame(minHeight: 34)
     }
-    private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, unit: String = "", percent: Bool = false) -> some View {
+    private func slider(
+        _ title: String, value: Binding<Double>, range: ClosedRange<Double>, unit: String = "",
+        percent: Bool = false
+    ) -> some View {
         row(title) {
             HStack(spacing: 12) {
                 Slider(value: value, in: range).controlSize(.small).accessibilityLabel(title)
-                Text(percent ? "\(Int((value.wrappedValue * 100).rounded()))%" : unit == "s" ? String(format: "%.1f s", value.wrappedValue) : "\(Int(value.wrappedValue.rounded())) \(unit)")
-                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(muted)
-                    .frame(width: 48, alignment: .trailing)
+                Text(
+                    percent
+                        ? "\(Int((value.wrappedValue * 100).rounded()))%"
+                        : unit == "s"
+                            ? String(format: "%.1f s", value.wrappedValue)
+                            : "\(Int(value.wrappedValue.rounded())) \(unit)"
+                )
+                .font(.system(size: 11)).monospacedDigit().foregroundStyle(muted)
+                .frame(width: 48, alignment: .trailing)
             }
         }
     }
 }
 
 extension NSScreen {
-    var kodiID: String { (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue ?? "primary" }
+    var kodiID: String {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue ?? "primary"
+    }
 }

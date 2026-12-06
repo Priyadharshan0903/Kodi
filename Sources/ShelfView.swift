@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 @MainActor
 final class LineState: ObservableObject {
@@ -26,7 +26,9 @@ struct ShelfView: View {
         Group {
             if state.expanded || state.transitioning {
                 ShelfBody(configuration: preferences.configuration, store: store, actions: actions)
-            } else { Color.clear }
+            } else {
+                Color.clear
+            }
         }
         .frame(height: state.fullHeight)
         .offset(y: state.visibleHeight - state.fullHeight)
@@ -41,7 +43,10 @@ struct ShelfBody: View {
     var actions = ShelfActions()
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ScreenshotStrip(configuration: configuration, shots: store.shots, trash: store.trash, interaction: actions.interaction)
+            ScreenshotStrip(
+                configuration: configuration, shots: store.shots,
+                handlers: ShotActionHandlers(
+                    perform: { store.perform($0, action: $1) }, drag: store.dragProvider, trash: store.trash))
             if let error = store.error {
                 message {
                     Text(error).font(.system(size: 12)).lineLimit(3)
@@ -81,28 +86,26 @@ struct ScreenshotStrip: View {
     let configuration: Configuration
     let shots: [Shot]
     var centersShortCollection = false
-    var trash: (Shot) -> Void = { _ in }
-    var interaction: (Bool) -> Void = { _ in }
-    private var c: Configuration { configuration }
+    var handlers = ShotActionHandlers()
     var body: some View {
-        let curved = c.rail == .curved
+        let curved = configuration.rail == .curved
         GeometryReader { geometry in
             let viewportWidth = geometry.size.width
             ZStack(alignment: .top) {
-                if c.rail != .none {
-                    ShelfRail(curved: c.rail == .curved)
-                        .stroke(Color.white.opacity(c.railOpacity * 0.6), lineWidth: 2.8)
+                if configuration.rail != .none {
+                    ShelfRail(curved: configuration.rail == .curved)
+                        .stroke(Color.white.opacity(configuration.railOpacity * 0.6), lineWidth: 2.8)
                         .offset(y: 0.8)
                         .overlay {
-                            ShelfRail(curved: c.rail == .curved)
-                                .stroke(Color(white: 0.18).opacity(c.railOpacity), lineWidth: 1.5)
+                            ShelfRail(curved: configuration.rail == .curved)
+                                .stroke(Color(white: 0.18).opacity(configuration.railOpacity), lineWidth: 1.5)
                         }
                         .allowsHitTesting(false)
                 }
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: c.spacing) {
+                    LazyHStack(alignment: .top, spacing: configuration.spacing) {
                         ForEach(shots) { shot in
-                            ScreenshotCard(shot: shot, configuration: c, trash: { trash(shot) }, interaction: interaction)
+                            ScreenshotCard(shot: shot, configuration: configuration, handlers: handlers)
                                 .visualEffect { content, proxy in
                                     // Use the current on-screen position, so pegs stay on the wire while scrolling.
                                     let x = proxy.frame(in: .named("screenshotStrip")).midX
@@ -126,8 +129,11 @@ struct ShelfRail: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: 0, y: 14))
-        if curved { path.addQuadCurve(to: CGPoint(x: rect.width, y: 14), control: CGPoint(x: rect.midX, y: 58)) }
-        else { path.addLine(to: CGPoint(x: rect.width, y: 14)) }
+        if curved {
+            path.addQuadCurve(to: CGPoint(x: rect.width, y: 14), control: CGPoint(x: rect.midX, y: 58))
+        } else {
+            path.addLine(to: CGPoint(x: rect.width, y: 14))
+        }
         return path
     }
 }
@@ -135,112 +141,112 @@ struct ShelfRail: Shape {
 struct ScreenshotCard: View {
     let shot: Shot
     let configuration: Configuration
-    var trash: () -> Void = {}
-    var interaction: (Bool) -> Void = { _ in }
+    var handlers = ShotActionHandlers()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
     @State private var thumbnail: NSImage?
     @State private var failed = false
     @State private var hovered = false
     @State private var swinging = false
-    private var c: Configuration { configuration }
     private var width: Double {
         let ratio = thumbnail.map { $0.size.width / max(1, $0.size.height) } ?? 1.48
-        return c.imageHeight * min(2.4, max(0.5, ratio))
+        return configuration.imageHeight * min(2.4, max(0.5, ratio))
     }
-    private var radius: Double { c.frame == .photo ? 0 : c.cornerRadius }
-    private var pixels: Int { Int(ceil(c.imageHeight * 2.4 * displayScale / 64)) * 64 }
+    private var radius: Double { configuration.frame == .photo ? 0 : configuration.cornerRadius }
+    private var pixels: Int { Int(ceil(configuration.imageHeight * 2.4 * displayScale / 64)) * 64 }
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                imageButton.padding(.top, c.attachmentHeight)
-                Attachment(style: c.attachment, scale: c.clipScale)
+                imageButton.padding(.top, configuration.attachmentHeight)
+                Attachment(style: configuration.attachment, scale: configuration.clipScale)
                     .offset(y: -5).allowsHitTesting(false)
             }
-            if c.showNames {
+            if configuration.showNames {
                 Text(shot.url.deletingPathExtension().lastPathComponent)
-                    .font(.system(size: 11)).foregroundStyle(c.secondaryInk)
+                    .font(.system(size: 11)).foregroundStyle(configuration.secondaryInk)
                     .lineLimit(1).truncationMode(.middle).frame(width: width).padding(.top, 8)
             }
         }
-        .frame(width: width + (c.frame == .photo ? c.paperWidth * 2 : 0))
-        .rotationEffect(.degrees(c.sway && !reduceMotion && !hovered ? (swinging ? 1 : -1) : 0), anchor: .top)
+        .frame(width: width + (configuration.frame == .photo ? configuration.paperWidth * 2 : 0))
+        .rotationEffect(
+            .degrees(configuration.sway && !reduceMotion && !hovered ? (swinging ? 1 : -1) : 0), anchor: .top
+        )
         .onHover { hovered = $0 }
         .task(id: "\(shot.revision)|\(pixels)") {
             failed = false
             let result = await ThumbnailService.shared.load(shot, pixels: pixels)
             guard !Task.isCancelled else { return }
-            thumbnail = result.map { NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height)) }
+            thumbnail = result.map {
+                NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height))
+            }
             failed = result == nil
         }
-        .onDisappear { thumbnail = nil; swinging = false }
-        .task(id: c.sway && !reduceMotion) {
+        .onDisappear {
+            thumbnail = nil
             swinging = false
-            if c.sway && !reduceMotion {
+        }
+        .task(id: configuration.sway && !reduceMotion) {
+            swinging = false
+            if configuration.sway && !reduceMotion {
                 withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { swinging = true }
             }
         }
     }
 
     private var imageButton: some View {
-        Button { NSWorkspace.shared.open(shot.url) } label: {
+        Button {
+            handlers.perform(shot, .open)
+        } label: {
             ZStack(alignment: .top) {
                 if let thumbnail {
                     // Aspect-fit without an artificial white mat, preserving the complete screenshot.
-                    Image(nsImage: thumbnail).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .clipShape(RoundedRectangle(cornerRadius: radius))
-                        .opacity(c.imageOpacity)
+                    Image(nsImage: thumbnail).resizable().scaledToFit().frame(
+                        maxWidth: .infinity, maxHeight: .infinity, alignment: .top
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: radius))
+                    .opacity(configuration.imageOpacity)
                 } else {
-                    RoundedRectangle(cornerRadius: radius).fill(c.ink.opacity(0.07))
+                    RoundedRectangle(cornerRadius: radius).fill(configuration.ink.opacity(0.07))
                     Image(systemName: failed ? "photo.badge.exclamationmark" : "photo")
-                        .foregroundStyle(c.secondaryInk)
+                        .foregroundStyle(configuration.secondaryInk)
                 }
             }
-            .frame(width: width, height: c.imageHeight)
-            .padding(c.frame == .photo ? c.paperWidth : 0)
-            .background(c.frame == .photo ? Color.white : .clear)
+            .frame(width: width, height: configuration.imageHeight)
+            .padding(configuration.frame == .photo ? configuration.paperWidth : 0)
+            .background(configuration.frame == .photo ? Color.white : .clear)
             .overlay {
-                if c.frame == .outline {
-                    RoundedRectangle(cornerRadius: radius).strokeBorder(c.ink.opacity(0.4), lineWidth: 1)
+                if configuration.frame == .outline {
+                    RoundedRectangle(cornerRadius: radius).strokeBorder(
+                        configuration.ink.opacity(0.4), lineWidth: 1)
                 }
             }
             .overlay {
-                if hovered { RoundedRectangle(cornerRadius: radius).strokeBorder(c.ink.opacity(0.5), lineWidth: 1) }
+                if hovered {
+                    RoundedRectangle(cornerRadius: radius).strokeBorder(
+                        configuration.ink.opacity(0.5), lineWidth: 1)
+                }
             }
-            .shadow(color: .black.opacity(c.shadow), radius: 4, y: 2)
+            .shadow(color: .black.opacity(configuration.shadow), radius: 4, y: 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open \(shot.url.lastPathComponent)")
         .help(shot.url.lastPathComponent)
         .onDrag {
-            return NSItemProvider(contentsOf: shot.url) ?? NSItemProvider()
+            guard thumbnail != nil, !failed else { return NSItemProvider() }
+            return handlers.drag(shot)
         }
         .contextMenu {
-            Button("Open") { NSWorkspace.shared.open(shot.url) }
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([shot.url]) }
-            Button("Copy image") { copyImage() }
-            Button("Copy file") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.writeObjects([shot.url as NSURL])
-            }
+            Button("Open") { handlers.perform(shot, .open) }
+            Button("Show in Finder") { handlers.perform(shot, .reveal) }
+            Button("Copy image") { handlers.perform(shot, .copyImage) }
+            Button("Copy file") { handlers.perform(shot, .copyFile) }
             Divider()
-            Button("Move to Trash", role: .destructive, action: trash)
+            Button("Move to Trash", role: .destructive) { handlers.trash(shot) }
         }
     }
 
-    private func copyImage() {
-        // Full-resolution pasteboard conversion is explicitly requested, and stays off the UI thread.
-        Task {
-            let data = await Task.detached(priority: .userInitiated) { () -> Data? in
-                NSImage(contentsOf: shot.url)?.tiffRepresentation
-            }.value
-            guard let data else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setData(data, forType: .tiff)
-        }
-    }
 }
 
 struct Attachment: View {
@@ -252,7 +258,9 @@ struct Attachment: View {
             case .wood: Clip().offset(y: 6)
             case .tab:
                 RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.66))
-                    .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.3)).frame(width: 1).padding(.vertical, 3) }
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Color.white.opacity(0.3)).frame(width: 1).padding(.vertical, 3)
+                    }
                     .frame(width: 10, height: 26)
             case .binder:
                 VStack(spacing: -3) {
@@ -262,16 +270,22 @@ struct Attachment: View {
                             RoundedRectangle(cornerRadius: 3).stroke(Color(white: 0.85), lineWidth: 1.5)
                         }
                         .frame(width: 12, height: 17)
-                    UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 4, bottomTrailingRadius: 4, topTrailingRadius: 2)
-                        .fill(Color(white: 0.16))
-                        .overlay {
-                            UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 4, bottomTrailingRadius: 4, topTrailingRadius: 2)
-                                .strokeBorder(Color(white: 0.76), lineWidth: 1.1)
-                        }
-                        .overlay(alignment: .top) {
-                            Rectangle().fill(Color.white.opacity(0.65)).frame(height: 1).padding(.horizontal, 3)
-                        }
-                        .frame(width: 25, height: 16)
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 2, bottomLeadingRadius: 4, bottomTrailingRadius: 4,
+                        topTrailingRadius: 2
+                    )
+                    .fill(Color(white: 0.16))
+                    .overlay {
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 2, bottomLeadingRadius: 4, bottomTrailingRadius: 4,
+                            topTrailingRadius: 2
+                        )
+                        .strokeBorder(Color(white: 0.76), lineWidth: 1.1)
+                    }
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(Color.white.opacity(0.65)).frame(height: 1).padding(.horizontal, 3)
+                    }
+                    .frame(width: 25, height: 16)
                 }
                 .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
             case .none: Color.clear.frame(width: 1, height: 1)

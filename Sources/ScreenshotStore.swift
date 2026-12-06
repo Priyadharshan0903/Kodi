@@ -1,20 +1,33 @@
 import AppKit
-import ImageIO
 import Darwin
+import ImageIO
 
 struct Shot: Identifiable, Equatable, Sendable {
     let url: URL
     let date: Date
     let modified: Date
     let fileSize: Int
+    let version: FileVersion?
     var id: URL { url }
-    var revision: String { "\(url.path)|\(modified.timeIntervalSince1970)|\(fileSize)" }
+    var revision: String {
+        "\(url.path)|\(version?.cacheKey ?? "\(modified.timeIntervalSince1970)|\(fileSize)")"
+    }
+
+    init(url: URL, date: Date, modified: Date, fileSize: Int, version: FileVersion? = nil) {
+        self.url = url
+        self.date = date
+        self.modified = modified
+        self.fileSize = fileSize
+        self.version = version
+    }
 }
 
 enum ScreenshotScanner {
     static let extensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff", "tif", "webp"]
     static func systemFolder() -> URL {
-        if let path = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location"), !path.isEmpty {
+        if let path = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location"),
+            !path.isEmpty
+        {
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         }
         return FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
@@ -26,16 +39,34 @@ enum ScreenshotScanner {
         guard extensions.contains(url.pathExtension.lowercased()) else { return false }
         let name = url.lastPathComponent
         if name.hasPrefix("Screenshot") || name.hasPrefix("Screen Shot") { return true }
-        return getxattr(url.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) > 0
+        let attribute = "com.apple.metadata:kMDItemIsScreenCapture"
+        let length = getxattr(url.path, attribute, nil, 0, 0, XATTR_NOFOLLOW)
+        guard length > 0, length <= 4096 else { return false }
+        var data = Data(count: length)
+        let read = data.withUnsafeMutableBytes { buffer in
+            getxattr(url.path, attribute, buffer.baseAddress, buffer.count, 0, XATTR_NOFOLLOW)
+        }
+        guard read == length,
+            let value = try? PropertyListSerialization.propertyList(from: data, format: nil) as? Bool
+        else { return false }
+        return value
     }
     static func scan(folder: URL, allImages: Bool, order: SortOrder, limit: Int) throws -> [Shot] {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .creationDateKey, .contentModificationDateKey, .fileSizeKey]
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+        guard limit > 0 else { return [] }
+        let keys: Set<URLResourceKey> = [
+            .isRegularFileKey, .creationDateKey, .contentModificationDateKey, .fileSizeKey,
+        ]
+        let files = try FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
         return files.compactMap { url -> Shot? in
             guard extensions.contains(url.pathExtension.lowercased()), allImages || isScreenshot(url),
-                  let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { return nil }
+                let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
+                let version = ScreenshotFile.version(at: url), version.size <= ScreenshotFile.maximumBytes
+            else { return nil }
             let modified = values.contentModificationDate ?? .distantPast
-            return Shot(url: url, date: values.creationDate ?? modified, modified: modified, fileSize: values.fileSize ?? 0)
+            return Shot(
+                url: url, date: values.creationDate ?? modified, modified: modified,
+                fileSize: values.fileSize ?? 0, version: version)
         }.sorted {
             if $0.date == $1.date { return $0.url.path < $1.url.path }
             return order == .newest ? $0.date > $1.date : $0.date < $1.date
@@ -66,33 +97,53 @@ final class ThumbnailService: @unchecked Sendable {
         queue.maxConcurrentOperationCount = 2
         return queue
     }()
-    init() { cache.totalCostLimit = 48 * 1024 * 1024; cache.countLimit = 100 }
+    init() {
+        cache.totalCostLimit = 48 * 1024 * 1024
+        cache.countLimit = 100
+    }
     func load(_ shot: Shot, pixels: Int) async -> DecodedThumbnail? {
+        guard !Task.isCancelled else { return nil }
+        let pixels = min(max(1, pixels), 2048)
         let key = "\(shot.revision)|\(pixels)"
         if let cached = cache.object(forKey: key as NSString) { return cached }
         let cancellation = DecodeCancellation()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 queue.addOperation { [self] in
-                    guard !cancellation.cancelled else { continuation.resume(returning: nil); return }
-                    if let cached = cache.object(forKey: key as NSString) { continuation.resume(returning: cached); return }
+                    guard !cancellation.cancelled else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    if let cached = cache.object(forKey: key as NSString) {
+                        continuation.resume(returning: cached)
+                        return
+                    }
                     let result: DecodedThumbnail? = autoreleasepool {
-                        guard let source = CGImageSourceCreateWithURL(shot.url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+                        guard !cancellation.cancelled, let data = try? ScreenshotFile.read(shot),
+                            !cancellation.cancelled, let source = try? ScreenshotFile.imageSource(data)
+                        else { return nil }
                         let options: [CFString: Any] = [
                             kCGImageSourceCreateThumbnailFromImageAlways: true,
                             kCGImageSourceThumbnailMaxPixelSize: pixels,
                             kCGImageSourceCreateThumbnailWithTransform: true,
-                            kCGImageSourceShouldCacheImmediately: true
+                            kCGImageSourceShouldCacheImmediately: true,
                         ]
-                        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+                        guard
+                            let cgImage = CGImageSourceCreateThumbnailAtIndex(
+                                source, 0, options as CFDictionary)
+                        else { return nil }
+                        guard !cancellation.cancelled else { return nil }
                         let decoded = DecodedThumbnail(cgImage)
-                        cache.setObject(decoded, forKey: key as NSString, cost: cgImage.bytesPerRow * cgImage.height)
+                        cache.setObject(
+                            decoded, forKey: key as NSString, cost: cgImage.bytesPerRow * cgImage.height)
                         return decoded
                     }
                     continuation.resume(returning: result)
                 }
             }
-        } onCancel: { cancellation.cancel() }
+        } onCancel: {
+            cancellation.cancel()
+        }
     }
     func clear() { cache.removeAllObjects() }
 }
@@ -102,7 +153,8 @@ final class FolderWatcher {
     init?(url: URL, changed: @escaping @Sendable () -> Void) {
         let descriptor = open(url.path, O_EVTONLY)
         guard descriptor >= 0 else { return nil }
-        let watcher = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor,
+        let watcher = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: descriptor,
             eventMask: [.write, .rename, .delete, .attrib, .revoke], queue: .main)
         watcher.setEventHandler(handler: changed)
         watcher.setCancelHandler { close(descriptor) }
@@ -120,34 +172,40 @@ final class ScreenshotStore: ObservableObject {
     @Published private(set) var folder: URL
     private var configuration: Configuration
     private var watcher: FolderWatcher?
-    private var timer: Timer?
+    private var refreshTask: Task<Void, Never>?
     private var pendingScan: Task<Void, Never>?
     private var generation = 0
+    private var actionInFlight = false
     private var scanning = false
     private var needsRescan = false
-    private var suspended = false
+    private var isVisible = false
     private var monitoring = true
 
     init(configuration: Configuration, monitoring: Bool = true) {
         self.configuration = configuration
         self.monitoring = monitoring
         folder = ScreenshotScanner.folder(for: configuration)
-        if monitoring { watch(); reload() }
+        if monitoring { watch() }
     }
     func configure(_ value: Configuration) {
         let newFolder = ScreenshotScanner.folder(for: value)
         let sourceChanged = newFolder != folder
-        let filterChanged = value.includeAllImages != configuration.includeAllImages || value.maximumShots != configuration.maximumShots || value.sortOrder != configuration.sortOrder
+        let filterChanged =
+            value.includeAllImages != configuration.includeAllImages
+            || value.maximumShots != configuration.maximumShots || value.sortOrder != configuration.sortOrder
         configuration = value
         if sourceChanged || filterChanged { generation += 1 }
         if sourceChanged {
-            folder = newFolder; shots = []; loading = true
+            folder = newFolder
+            shots = []
+            loading = true
             ThumbnailService.shared.clear()
             watch()
         }
         if sourceChanged || filterChanged { reload() }
     }
     private func watch() {
+        guard monitoring else { return }
         watcher = nil
         watcher = FolderWatcher(url: folder) { [weak self] in
             Task { @MainActor [weak self] in self?.scheduleReload() }
@@ -162,31 +220,66 @@ final class ScreenshotStore: ObservableObject {
         }
     }
     func setVisible(_ visible: Bool) {
-        suspended = !visible
-        timer?.invalidate(); timer = nil
-        if visible && monitoring {
+        guard monitoring, isVisible != visible else { return }
+        isVisible = visible
+        refreshTask?.cancel()
+        refreshTask = nil
+        if visible {
             configure(configuration)
             reload()
-            // A slow safety scan catches in-place edits and unavailable/moved folders.
-            timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.configure(self.configuration)
-                    self.watch()
-                    self.reload()
+            refreshTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                    guard !Task.isCancelled else { return }
+                    self?.refreshSource()
                 }
             }
         }
     }
+
+    private func refreshSource() {
+        configure(configuration)
+        watch()
+        reload()
+    }
+
+    func shutdown() {
+        isVisible = false
+        generation += 1
+        pendingScan?.cancel()
+        pendingScan = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        watcher = nil
+    }
+
+    deinit {
+        pendingScan?.cancel()
+        refreshTask?.cancel()
+    }
+
     func reload() {
-        guard monitoring, !suspended else { needsRescan = true; return }
-        guard !scanning else { needsRescan = true; return }
-        scanning = true; needsRescan = false
-        let target = folder, currentGeneration = generation
-        let allImages = configuration.includeAllImages, order = configuration.sortOrder, limit = configuration.maximumShots
+        guard monitoring, isVisible else {
+            needsRescan = true
+            return
+        }
+        guard !scanning else {
+            needsRescan = true
+            return
+        }
+        scanning = true
+        needsRescan = false
+        let target = folder
+        let currentGeneration = generation
+        let allImages = configuration.includeAllImages
+        let order = configuration.sortOrder
+        let limit = configuration.maximumShots
         Task {
             let result = await Task.detached(priority: .utility) {
-                Result { try ScreenshotScanner.scan(folder: target, allImages: allImages, order: order, limit: limit) }
+                Result {
+                    try ScreenshotScanner.scan(
+                        folder: target, allImages: allImages, order: order, limit: limit)
+                }
             }.value
             scanning = false
             if currentGeneration == generation {
@@ -200,16 +293,76 @@ final class ScreenshotStore: ObservableObject {
                 }
                 loading = false
             }
-            if needsRescan && !suspended { reload() }
+            if needsRescan && isVisible { reload() }
         }
     }
-    func trash(_ shot: Shot) {
-        NSWorkspace.shared.recycle([shot.url]) { [weak self] _, problem in
-            Task { @MainActor [weak self] in
-                if let problem { self?.error = "Couldn’t move \(shot.url.lastPathComponent) to Trash: \(problem.localizedDescription)" }
-                else { self?.reload() }
+    private func accepts(_ shot: Shot) -> Bool {
+        guard shots.contains(shot), ScreenshotFile.isCurrent(shot) else {
+            error = ScreenshotFileError.changed.localizedDescription
+            return false
+        }
+        return true
+    }
+
+    func perform(_ shot: Shot, action: ShotAction) {
+        guard !actionInFlight, accepts(shot) else { return }
+        actionInFlight = true
+        let sourceGeneration = generation
+        Task {
+            defer { actionInFlight = false }
+            let result = await Task.detached(priority: .userInitiated) {
+                Result {
+                    try autoreleasepool { () throws -> Data? in
+                        let data = try ScreenshotFile.read(shot)
+                        _ = try ScreenshotFile.imageSource(data)
+                        return action == .copyImage ? try ScreenshotFile.clipboardPNG(data) : nil
+                    }
+                }
+            }.value
+            guard sourceGeneration == generation, accepts(shot) else { return }
+            switch result {
+            case .failure(let problem): error = problem.localizedDescription
+            case .success(let png):
+                switch action {
+                case .open:
+                    if !NSWorkspace.shared.open(shot.url) { error = "This screenshot could not be opened." }
+                case .reveal: NSWorkspace.shared.activateFileViewerSelecting([shot.url])
+                case .copyImage:
+                    guard let png else { return }
+                    NSPasteboard.general.clearContents()
+                    if !NSPasteboard.general.setData(png, forType: .png) {
+                        error = "This image could not be copied."
+                    }
+                case .copyFile:
+                    NSPasteboard.general.clearContents()
+                    if !NSPasteboard.general.writeObjects([shot.url as NSURL]) {
+                        error = "This file could not be copied."
+                    }
+                }
             }
         }
     }
-    func loadPreview(_ values: [Shot]) { shots = values; loading = false }
+
+    func dragProvider(_ shot: Shot) -> NSItemProvider {
+        guard accepts(shot) else { return NSItemProvider() }
+        return NSItemProvider(contentsOf: shot.url) ?? NSItemProvider()
+    }
+
+    func trash(_ shot: Shot) {
+        guard accepts(shot) else { return }
+        NSWorkspace.shared.recycle([shot.url]) { [weak self] _, problem in
+            Task { @MainActor [weak self] in
+                if let problem {
+                    self?.error =
+                        "Couldn’t move \(shot.url.lastPathComponent) to Trash: \(problem.localizedDescription)"
+                } else {
+                    self?.reload()
+                }
+            }
+        }
+    }
+    func loadPreview(_ values: [Shot]) {
+        shots = values
+        loading = false
+    }
 }

@@ -10,6 +10,7 @@ Requires macOS 14 or later and the Xcode command line tools. No dependencies, se
 ./build.sh                # compile, ad-hoc sign, and open Kodi.app
 ./build.sh --no-open      # compile without launching
 ./test.sh                # executable core checks
+./test.sh --packaging    # also verify clean packaging and failed-build preservation
 ```
 
 Builds for the current Mac's architecture with a macOS 14 deployment target. Launching a new build asks older `local.kodi` instances to quit. The original basket emoji is retained in the menu bar and packaged as the application icon for Finder and the application switcher.
@@ -62,9 +63,9 @@ Preferences from the earlier drawer layout migrate automatically to the top-hove
 Kodi.app/Contents/MacOS/Kodi --preview /private/tmp/kodi-previews
 ```
 
-The preview command renders native views from generated fixtures into PNGs and exits. It does not scan your screenshot library or replace an existing running app. It requires a macOS graphical session.
+The preview command uses an isolated application delegate and in-memory settings to render native views from generated fixtures into PNGs, then exits. It does not scan your screenshot library or replace an existing running app. It requires a macOS graphical session.
 
-Core checks cover configuration, migration, display geometry, screenshot discovery, sorting, thumbnail decoding, and cache invalidation. For changes to the interface, also check hover reveal/retraction, file dragging, context menus, Settings, multiple displays, and Reduce Motion in a normal desktop session.
+Core checks cover configuration recovery and persistence, migration, display geometry, screenshot discovery, sorting, bounded image reads, symlinks, stale-file rejection, clipboard conversion, cache invalidation, and visibility/shutdown behavior. Packaging checks use a compiler fixture to verify that removed resources disappear and a failed build preserves the installed app. For changes to the interface, also check hover reveal/retraction, file dragging, context menus, Settings, multiple displays, and Reduce Motion in a normal desktop session.
 
 ## App icon
 
@@ -74,6 +75,20 @@ The basket in `Assets/Kodi.icns` is the same system emoji used in the menu bar. 
 swift -module-cache-path .build/module-cache Scripts/make-icon.swift Assets
 ```
 
-The generator draws the system glyph through CoreText and packages standard PNG-backed ICNS records, then verifies every representation through macOS ImageIO. No graphic session or third-party image library is required.
+The generator draws the system glyph through CoreText and packages standard PNG-backed ICNS records, then verifies every representation through macOS ImageIO. No graphical session or third-party image library is required.
 
-The build updates the outer `Kodi.app` timestamp after copying, so Finder notices resource changes. On first launch of each build, Kodi refreshes only its own Launch Services registration. This is needed when Finder previously cached the generic icon. `Scripts/refresh-icon.sh` performs the same targeted registration manually from a normal desktop terminal if needed.
+The build assembles and verifies a fresh bundle before replacing `Kodi.app`, then updates its outer timestamp, so Finder notices resource changes. On first launch of each build, Kodi refreshes only its own Launch Services registration. This is needed when Finder previously cached the generic icon. `Scripts/refresh-icon.sh` performs the same targeted registration manually from a normal desktop terminal if needed.
+
+## File handling
+
+Kodi rejects symlink entries, reads regular image files through a file descriptor, and checks file identity before decoding or performing file actions. Reads are limited to 64 MiB and image headers to 100 million pixels. PNG clipboard copies preserve the original image bytes; conversions from other supported formats are limited to 32 million pixels. Larger images can be opened directly in Finder. These are processing limits, not a fixed cap on the process's total memory.
+
+File actions check that a displayed file has not changed before handing it to macOS. Another process with write access can still change a path after that check; OS-level open, drag, and Trash operations are not atomic with the check. The app uses macOS ImageIO codecs and the user's filesystem permissions. Local builds are ad-hoc signed and are not App Sandbox or notarized distribution builds.
+
+## Code style
+
+Swift formatting is configured in `.swift-format`. Use the formatter included with the Swift toolchain:
+
+```sh
+swift format lint --strict --configuration .swift-format Kodi.swift Sources/*.swift Tests/*.swift Scripts/make-icon.swift
+```
