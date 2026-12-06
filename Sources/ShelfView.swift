@@ -158,7 +158,27 @@ struct ScreenshotCard: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                imageButton.padding(.top, configuration.attachmentHeight)
+                imageButton
+                    .overlay(alignment: .topTrailing) {
+                        if hovered {
+                            Button(role: .destructive) {
+                                handlers.trash(shot)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 22))
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, .red)
+                                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                                    .frame(width: 28, height: 28)
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Move to Trash")
+                            .accessibilityLabel("Move \(shot.url.lastPathComponent) to Trash")
+                            .padding(3)
+                        }
+                    }
+                    .padding(.top, configuration.attachmentHeight)
                 Attachment(style: configuration.attachment, scale: configuration.clipScale)
                     .offset(y: -5).allowsHitTesting(false)
             }
@@ -232,6 +252,7 @@ struct ScreenshotCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open \(shot.url.lastPathComponent)")
+        .accessibilityAction(named: "Move to Trash") { handlers.trash(shot) }
         .help(shot.url.lastPathComponent)
         .onDrag {
             guard thumbnail != nil, !failed else { return NSItemProvider() }

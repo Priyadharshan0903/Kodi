@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-case "${1:-}" in ""|--no-open) ;; *) echo "Usage: ./build.sh [--no-open]" >&2; exit 2 ;; esac
+case "${1:-}" in ""|--no-open|--package-only) ;; *) echo "Usage: ./build.sh [--no-open|--package-only]" >&2; exit 2 ;; esac
 if [ -L .build ] || [ -L Kodi.app ]; then
     echo "Refusing to build through a symlink at .build or Kodi.app." >&2
     exit 1
@@ -13,7 +13,9 @@ fi
 mkdir -p .build/module-cache
 STAGING_DIR=$(mktemp -d "$PWD/.build/package.XXXXXX")
 PREVIOUS_APP="$STAGING_DIR/previous.app"
+KEEP_PACKAGE=0
 cleanup() {
+    if [ "$KEEP_PACKAGE" = 1 ]; then return; fi
     # Restore the previous build if installation was interrupted between renames.
     if [ -d "$PREVIOUS_APP" ] && [ ! -e Kodi.app ]; then mv "$PREVIOUS_APP" Kodi.app; fi
     rm -rf "$STAGING_DIR"
@@ -34,8 +36,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleDisplayName</key><string>Kodi</string>
 <key>CFBundleIconFile</key><string>Kodi.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.3</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>0.3.4</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -44,6 +46,12 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 codesign --force --sign - --identifier local.kodi "$APP"
 codesign --verify --deep --strict "$APP"
+if [ "${1:-}" = --package-only ]; then
+    KEEP_PACKAGE=1
+    touch "$APP"
+    printf 'Built app: %s\n' "$APP"
+    exit 0
+fi
 # Replace the whole generated bundle; copying over it leaves removed resources behind
 # and can overwrite the executable of a running instance.
 if [ -e Kodi.app ]; then mv Kodi.app "$PREVIOUS_APP"; fi

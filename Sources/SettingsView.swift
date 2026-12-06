@@ -4,8 +4,9 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var store: ScreenshotStore
+    @ObservedObject var lineState: LineState
     var chooseFolder: () -> Void = {}
-    var reveal: () -> Void = {}
+    var toggleClothesline: () -> Void = {}
     @State private var section = "Appearance"
     @State private var confirmReset = false
     private let sections = [
@@ -83,10 +84,13 @@ struct SettingsView: View {
                 }.buttonStyle(.plain).foregroundStyle(section == name ? .white : muted)
             }
             Spacer()
-            Button(action: reveal) {
-                Label("Show clothesline", systemImage: "arrow.down.to.line")
-                    .font(.system(size: 12)).lineLimit(1)
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+            Button(action: toggleClothesline) {
+                Label(
+                    lineState.expanded ? "Hide clothesline" : "Show clothesline",
+                    systemImage: lineState.expanded ? "arrow.up.to.line" : "arrow.down.to.line"
+                )
+                .font(.system(size: 12)).lineLimit(1)
+                .frame(maxWidth: .infinity).padding(.vertical, 8)
             }.buttonStyle(.bordered).controlSize(.regular)
             Text("Screenshots, within reach.").font(.system(size: 11)).foregroundStyle(muted)
                 .padding(.top, 8).frame(maxWidth: .infinity, alignment: .center)

@@ -9,6 +9,7 @@ Requires macOS 14 or later and the Xcode command line tools. No dependencies, se
 ```sh
 ./build.sh                # compile, ad-hoc sign, and open Kodi.app
 ./build.sh --no-open      # compile without launching
+./build.sh --package-only # build a signed copy in .build without replacing the installed app
 ./test.sh                # executable core checks
 ./test.sh --packaging    # also verify clean packaging and failed-build preservation
 ```
@@ -21,8 +22,8 @@ Builds for the current Mac's architecture with a macOS 14 deployment target. Lau
 - Move onto a screenshot to use it. The line stays open while your pointer is over its area or crossing from the menu bar.
 - Move away to tuck the line out of sight after a short delay. The hidden window is removed and does not catch clicks.
 - Click a screenshot to open it. Drag it into another app to share the file.
-- Right-click a screenshot for Open, Show in Finder, Copy image, Copy file, and Move to Trash.
-- Open Settings or manually show/hide the line from the 🧺 menu. Right-clicking an empty part of the line also offers Settings and Hide.
+- Hover a screenshot and click the × button to move it to Trash. Right-click for Open, Show in Finder, Copy image, Copy file, and Move to Trash.
+- Opening Settings tucks the line away. Its Show/Hide clothesline button lets you reveal or hide the live line, and normal automatic hiding still applies. You can also show/hide the line from the 🧺 menu. Right-clicking an empty part of the line also offers Settings and Hide.
 
 The desktop view draws only the clothesline, pegs, and screenshots. There is no enclosing panel, title bar, footer, or edge tab. The default is a full-display curved wire, original wooden pegs, borderless images, and a transparent background. Files stay in their source folder. Move to Trash uses macOS Trash and leaves recovery to Finder.
 

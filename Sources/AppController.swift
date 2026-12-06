@@ -26,6 +26,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var localMonitor: Any?
     private var hoverFallback: Timer?
     private var progress: CGFloat = 0
+    // Keeps preview data refreshed without pinning the desktop clothesline open.
     private var settingsOpen = false
     private var choosingFolder = false
     private var hoverSuppressed = false
@@ -264,7 +265,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !expanded { panel.orderOut(nil) } else { scheduleHideIfNeeded() }
     }
     private func scheduleHideIfNeeded() {
-        guard hiddenWork == nil, preferences.configuration.autoHide, state.expanded, !settingsOpen,
+        guard hiddenWork == nil, preferences.configuration.autoHide, state.expanded,
             !choosingFolder,
             let screen, let frame = lineFrame
         else { return }
@@ -277,7 +278,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.hiddenWork = nil
-            guard !self.settingsOpen, !self.choosingFolder else { return }
+            guard !self.choosingFolder else { return }
             if NSEvent.pressedMouseButtons != 0 || RunLoop.current.currentMode == .eventTracking {
                 self.scheduleHideIfNeeded()
                 return
@@ -300,6 +301,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hiddenWork = nil
         settingsOpen = true
         store.setVisible(true)
+        hideFromMenu()
         if settingsWindow == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 940, height: 760),
@@ -308,8 +310,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.title = "Kodi Settings"
             window.contentView = NSHostingView(
                 rootView: SettingsView(
-                    preferences: preferences, store: store, chooseFolder: chooseFolder,
-                    reveal: { [weak self] in self?.setExpanded(true) }))
+                    preferences: preferences, store: store, lineState: state, chooseFolder: chooseFolder,
+                    toggleClothesline: { [weak self] in self?.toggle() }))
             window.minSize = NSSize(width: 900, height: 680)
             window.appearance = NSAppearance(named: .darkAqua)
             window.isReleasedWhenClosed = false

@@ -42,7 +42,7 @@ enum PreviewRenderer {
                 .frame(width: 940, height: state.fullHeight),
             size: NSSize(width: 940, height: state.fullHeight))
         let settingsWindow = host(
-            SettingsView(preferences: preferences, store: store)
+            SettingsView(preferences: preferences, store: store, lineState: state)
                 .frame(width: 940, height: 760), size: NSSize(width: 940, height: 760))
         windows = [shelfWindow, settingsWindow]
         // Give asynchronous thumbnails and native layout a turn on the run loop.

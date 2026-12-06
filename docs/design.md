@@ -8,7 +8,7 @@ The interface is built with SwiftUI and AppKit. A separate Settings window conta
 
 A mouse-only event monitor detects the pointer in the middle of the selected display's menu bar or over the basket icon. A 0.3-second dwell avoids incidental reveals. A transition corridor keeps the line open while the pointer moves from the menu bar onto a screenshot.
 
-Leaving starts a configurable hide delay. File dragging, context menus, Settings, and folder selection postpone hiding. Explicit Hide suppresses another reveal until the pointer leaves the trigger area. Reduce Motion disables transition and sway animations.
+Leaving starts a configurable hide delay. File dragging, context menus, and folder selection postpone hiding. Opening Settings tucks the desktop line away; the Settings preview keeps refreshing independently. Its Show/Hide button can reveal or dismiss the line, and normal automatic hiding still applies. Explicit Hide suppresses another reveal until the pointer leaves the trigger area. Reduce Motion disables transition and sway animations.
 
 The content keeps a fixed full-height layout inside a vertically expanding viewport below the menu bar. This makes the line slide into view without drawing onto a display above the selected one. The hidden window is ordered out and ignores mouse events.
 
