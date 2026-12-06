@@ -1,0 +1,123 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+import Darwin
+
+#if SELF_CHECK
+@main
+struct CoreChecks {
+    @MainActor static func main() async throws {
+        var count = 0
+        func check(_ condition: @autoclosure () -> Bool, _ message: String) {
+            guard condition() else { fatalError("FAIL: \(message)") }
+            count += 1
+        }
+        let fileManager = FileManager.default
+        let folder = fileManager.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("kodi-check-\(UUID().uuidString)")
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: folder) }
+
+        var configuration = Configuration()
+        let roundTrip = try JSONDecoder().decode(Configuration.self, from: JSONEncoder().encode(configuration))
+        check(roundTrip == configuration, "Configuration round trip")
+        configuration.customFolder = folder.path; configuration.autoHide = true
+        configuration.apply(.classic)
+        check(configuration.attachment == .wood && configuration.frame == .photo && configuration.rail == .curved, "Original preset preserves original treatments")
+        check(configuration.customFolder == folder.path && configuration.autoHide, "Appearance preset keeps library and behavior")
+        configuration.apply(.gallery)
+        check(configuration.attachment == .none && configuration.showNames, "Gallery preset")
+        configuration.apply(.minimal)
+        check(configuration.frame == .borderless && configuration.attachment == .wood && configuration.surface == .clear && configuration.rail == .curved && !configuration.sway, "Minimal preset")
+        configuration.imageHeight = .nan; configuration.shelfWidth = 90000; configuration.maximumShots = -3
+        configuration.sanitize()
+        check(configuration.imageHeight == 104 && configuration.shelfWidth == 3200 && configuration.maximumShots == 10, "Invalid persisted ranges are bounded")
+
+        check(Configuration().startFolded && Configuration().revealOnHover && Configuration().autoHide, "Default behavior is hover to reveal and leave to hide")
+        configuration.screenID = "retained-display"; configuration.maximumShots = 80; configuration.sortOrder = .oldest
+        configuration.restoreClothesline()
+        check(configuration.surface == .clear && configuration.rail == .curved && configuration.attachment == .wood, "Migration restores transparent clothesline")
+        check(configuration.customFolder == folder.path && configuration.screenID == "retained-display" && configuration.maximumShots == 80 && configuration.sortOrder == .oldest, "Migration preserves library and selected display")
+        check(configuration.startFolded && configuration.revealOnHover && configuration.autoHide && configuration.shelfWidth == 0, "Migration replaces drawer reveal behavior")
+
+        for visible in [CGRect(x: 0, y: 0, width: 1440, height: 875), CGRect(x: -1920, y: -250, width: 1920, height: 1080), CGRect(x: 1440, y: 500, width: 800, height: 600)] {
+            let screen = CGRect(x: visible.minX, y: visible.minY, width: visible.width, height: visible.height + 28)
+            for position in [0.0, 0.5, 1.0] {
+                configuration.verticalPosition = position
+                let line = ClotheslineGeometry.frame(in: visible, configuration: configuration)
+                check(line.minX == visible.minX && line.width == visible.width, "Full-width clothesline follows selected display")
+                check(line.minY >= visible.minY && line.maxY < visible.maxY, "Line stays below menu bar and within display")
+                check(abs(line.midX - visible.midX) < 0.001, "Line stays horizontally centered")
+            }
+            let zone = ClotheslineGeometry.menuBarZone(screen: screen, visibleScreen: visible)
+            check(zone.contains(CGPoint(x: screen.midX, y: screen.maxY - 8)), "Middle menu bar triggers reveal")
+            check(!zone.contains(CGPoint(x: screen.minX + 10, y: screen.maxY - 8)), "App menus stay outside hover zone")
+            check(!zone.contains(CGPoint(x: screen.midX, y: visible.maxY - 30)), "Desktop does not trigger reveal")
+            let line = ClotheslineGeometry.frame(in: visible, configuration: configuration)
+            check(ClotheslineGeometry.shouldStayOpen(pointer: CGPoint(x: line.midX, y: line.midY), line: line, screen: screen, visibleScreen: visible), "Hovering images keeps line visible")
+            check(ClotheslineGeometry.shouldStayOpen(pointer: CGPoint(x: line.midX, y: visible.maxY), line: line, screen: screen, visibleScreen: visible), "Pointer can cross the gap below menu bar")
+            check(!ClotheslineGeometry.shouldStayOpen(pointer: CGPoint(x: line.midX, y: line.minY - 30), line: line, screen: screen, visibleScreen: visible), "Leaving line permits retraction")
+            check(!ClotheslineGeometry.shouldStayOpen(pointer: CGPoint(x: screen.maxX + 10, y: line.midY), line: line, screen: screen, visibleScreen: visible), "Adjacent display does not keep line open")
+        }
+        configuration.shelfWidth = 600
+        let centered = ClotheslineGeometry.frame(in: CGRect(x: -1920, y: 0, width: 1920, height: 1080), configuration: configuration)
+        check(centered.width == 600 && centered.midX == -960, "Custom-width line stays centered on negative-origin display")
+
+        func writeImage(_ name: String, red: CGFloat, width: Int = 100) throws -> URL {
+            let url = folder.appendingPathComponent(name)
+            let context = CGContext(data: nil, width: width, height: 80, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.setFillColor(CGColor(red: red, green: 0.4, blue: 0.2, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: width, height: 80))
+            let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+            guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+            return url
+        }
+        let first = try writeImage("Screenshot one.png", red: 1)
+        let second = try writeImage("Screen Shot two.png", red: 0)
+        let renamed = try writeImage("renamed.png", red: 0.5)
+        _ = try writeImage("ordinary.png", red: 0.8)
+        _ = try writeImage(".hidden.png", red: 0.8)
+        try fileManager.createDirectory(at: folder.appendingPathComponent("Screenshot directory.png"), withIntermediateDirectories: false)
+        let flag = try PropertyListSerialization.data(fromPropertyList: true, format: .binary, options: 0)
+        let setResult = flag.withUnsafeBytes { buffer in setxattr(renamed.path, "com.apple.metadata:kMDItemIsScreenCapture", buffer.baseAddress, buffer.count, 0, 0) }
+        check(setResult == 0, "Screenshot metadata fixture")
+        try fileManager.setAttributes([.creationDate: Date(timeIntervalSinceNow: -300)], ofItemAtPath: first.path)
+        try fileManager.setAttributes([.creationDate: Date(timeIntervalSinceNow: -200)], ofItemAtPath: second.path)
+        try fileManager.setAttributes([.creationDate: Date(timeIntervalSinceNow: -100)], ofItemAtPath: renamed.path)
+        let screenshots = try ScreenshotScanner.scan(folder: folder, allImages: false, order: .newest, limit: 60)
+        check(screenshots.count == 3, "Name and metadata detection excludes ordinary images, directories, hidden files")
+        // Directory enumeration canonicalizes /var to /private/var on macOS.
+        check(screenshots.first?.url.lastPathComponent == renamed.lastPathComponent && screenshots.last?.url.lastPathComponent == first.lastPathComponent, "Newest-first ordering")
+        let oldest = try ScreenshotScanner.scan(folder: folder, allImages: false, order: .oldest, limit: 2)
+        check(oldest.map { $0.url.lastPathComponent } == [first.lastPathComponent, second.lastPathComponent], "Oldest-first ordering and limit")
+        let all = try ScreenshotScanner.scan(folder: folder, allImages: true, order: .newest, limit: 60)
+        check(all.count == 4, "All-image mode includes imports")
+        do {
+            _ = try ScreenshotScanner.scan(folder: folder.appendingPathComponent("missing"), allImages: true, order: .newest, limit: 60)
+            fatalError("FAIL: Missing folder must throw")
+        } catch { count += 1 }
+        let service = ThumbnailService()
+        let original = screenshots.first { $0.url.lastPathComponent == first.lastPathComponent }!
+        let thumbnail = await service.load(original, pixels: 40)
+        check(thumbnail?.image.width == 40 && thumbnail?.image.height == 32, "Thumbnail respects size and aspect ratio")
+        let cached = await service.load(original, pixels: 40)
+        check(thumbnail === cached, "Repeated thumbnail uses cache")
+        _ = try writeImage("Screenshot one.png", red: 0.2, width: 200)
+        try fileManager.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 5)], ofItemAtPath: first.path)
+        let changed = try ScreenshotScanner.scan(folder: folder, allImages: false, order: .newest, limit: 60).first { $0.url.lastPathComponent == first.lastPathComponent }!
+        check(original.revision != changed.revision, "In-place edits change cache identity")
+        let updated = await service.load(changed, pixels: 40)
+        check(updated?.image.height == 16 && updated !== thumbnail, "Updated file decodes fresh content")
+        let badURL = folder.appendingPathComponent("Screenshot broken.png")
+        try Data("not an image".utf8).write(to: badURL)
+        let invalid = Shot(url: badURL, date: Date(), modified: Date(), fileSize: 12)
+        let invalidThumbnail = await service.load(invalid, pixels: 40)
+        check(invalidThumbnail == nil, "Corrupt images fail safely")
+
+        let store = ScreenshotStore(configuration: Configuration(), monitoring: false)
+        store.loadPreview(screenshots)
+        check(store.shots == screenshots && !store.loading, "Preview does not scan personal files")
+        print("Passed \(count) core checks: configuration, top-hover geometry, migration, discovery, sorting, edits, and thumbnails.")
+    }
+}
+#endif

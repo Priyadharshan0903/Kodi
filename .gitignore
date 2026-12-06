@@ -1,0 +1,9 @@
+.build/
+.backup/
+Kodi.app/
+.DS_Store
+core
+.taste-skill/
+Assets/Kodi.iconset/
+/workbench-project.json
+/docs/verification.md

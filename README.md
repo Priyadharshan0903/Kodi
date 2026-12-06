@@ -53,9 +53,7 @@ Reveal uses mouse-only local/global event monitoring. No keyboard event capture,
 
 `Kodi.swift` is the entry point. `Sources/` contains preferences, discovery/caching, native clothesline control, SwiftUI views, the original peg, and a developer preview renderer. Preferences use `local.kodi`, key `kodi.configuration.v2`.
 
-The first launch of 0.3 restores the transparent top-hover clothesline layout. It preserves the selected screenshot folder, display, sorting, and collection limit. The one-time migration marker is `kodi.topClothesline.v1`; subsequent launches preserve appearance customization.
-
-The original source, build script and app are in `.backup/`. The superseded drawer's main source files are in `.backup/drawer-v2/`.
+Preferences from the earlier drawer layout migrate automatically to the top-hover clothesline. The selected folder, display, sorting, and collection limit are preserved. The one-time migration marker is `kodi.topClothesline.v1`.
 
 ## Validation and previews
 
@@ -64,7 +62,9 @@ The original source, build script and app are in `.backup/`. The superseded draw
 Kodi.app/Contents/MacOS/Kodi --preview /private/tmp/kodi-previews
 ```
 
-The preview command renders native views from generated fixtures into PNGs and exits. It does not scan your screenshot library or replace an existing running app. It requires a macOS graphical session. See [verification notes](docs/verification.md) for checked behavior and remaining manual cases.
+The preview command renders native views from generated fixtures into PNGs and exits. It does not scan your screenshot library or replace an existing running app. It requires a macOS graphical session.
+
+Core checks cover configuration, migration, display geometry, screenshot discovery, sorting, thumbnail decoding, and cache invalidation. For changes to the interface, also check hover reveal/retraction, file dragging, context menus, Settings, multiple displays, and Reduce Motion in a normal desktop session.
 
 ## App icon
 
