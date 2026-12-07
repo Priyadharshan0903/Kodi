@@ -79,9 +79,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         return store
     }()
     let state = LineState()
-    /// The line's window. It exists for the controller's whole life, so nothing needs to check it
-    /// for nil; its content view is attached once the app has finished launching.
-    private let panel = AppController.makePanel()
+    /// First accessed at did-finish-launching, after Kodi has set its accessory activation policy.
+    private lazy var panel = AppController.makePanel()
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     /// The Settings tab to reopen on, and whether the window has been placed on screen yet.
@@ -163,6 +162,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(activeSpaceChanged),
+            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         applyConfiguration()
         installHoverMonitoring()
         setExpanded(!preferences.configuration.startFolded, animated: false)
@@ -192,7 +194,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.acceptsMouseMovedEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        // Hover can reveal the panel while another app owns the active full-screen Space.
+        panel.collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         return panel
     }
 
@@ -432,6 +435,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         place()
         updatePointer()
     }
+    @objc private func activeSpaceChanged() {
+        // Swiping between full-screen apps need not produce a mouse-moved event.
+        cancelHover()
+        hiddenWork?.cancel()
+        hiddenWork = nil
+        place()
+        updatePointer()
+    }
     private func place() {
         guard let frame = lineFrame else { return }
         let height = frame.height * progress
@@ -655,6 +666,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         updatePointer()
     }
     func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(
+            self, name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
