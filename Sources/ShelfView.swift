@@ -19,6 +19,74 @@ struct ShelfActions {
     var quickLook: (Shot) -> Void = { _ in }
 }
 
+extension Animation {
+    /// A screenshot hanging up: it drops onto the line and swings a little before it settles.
+    static var lineArrival: Animation { .spring(response: 0.55, dampingFraction: 0.5) }
+    /// A screenshot leaving: it slips off the line and falls away, and the others close the gap.
+    static var lineDeparture: Animation { .easeIn(duration: 0.28) }
+}
+
+/// A screenshot hanging from the line. At 0 it is just above the line, tipped and transparent;
+/// at 1 it hangs at rest. A springy animation from 0 to 1 overshoots the angle, which reads as a swing.
+struct HangEffect: ViewModifier {
+    var progress: Double
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees((1 - progress) * 10), anchor: .top)
+            .offset(y: (1 - progress) * -28)
+            .opacity(progress)
+    }
+}
+
+/// A gentle swing from the peg, a degree each way. It runs from a timeline that pauses when the
+/// swing is off, so turning Sway off or pointing at a screenshot always brings it to rest. (A
+/// repeating SwiftUI animation keeps running after the value it animates stops changing.)
+struct SwayEffect: ViewModifier {
+    let active: Bool
+    /// Gives each screenshot its own place in the swing, so they don't move in lockstep.
+    let seed: String
+    private static let period: Double = 5.2
+
+    func body(content: Content) -> some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !active)) { context in
+            content.rotationEffect(.degrees(active ? angle(at: context.date) : 0), anchor: .top)
+        }
+    }
+
+    private func angle(at date: Date) -> Double {
+        let offset = Double(seed.utf8.reduce(0) { ($0 &* 31 &+ Int($1)) % 997 }) / 997
+        return sin((date.timeIntervalSinceReferenceDate / Self.period + offset) * 2 * .pi)
+    }
+}
+
+/// A screenshot falling off the line: at 1 it has dropped below the line, turned, and faded out.
+struct FallEffect: ViewModifier {
+    var progress: Double
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(progress * 16), anchor: .topLeading)
+            .offset(y: progress * 80)
+            .opacity(1 - progress)
+    }
+}
+
+extension AnyTransition {
+    /// Used only when the store animates a change: arrivals and Put back hang up, Trash falls off.
+    /// Screenshots that scroll into view or load with the line simply appear.
+    static var lineCard: AnyTransition {
+        .asymmetric(
+            insertion: .modifier(active: HangEffect(progress: 0), identity: HangEffect(progress: 1)),
+            removal: .modifier(active: FallEffect(progress: 1), identity: FallEffect(progress: 0)))
+    }
+
+    /// A newly chosen peg style drops onto the line.
+    static var pegDrop: AnyTransition {
+        .asymmetric(insertion: .offset(y: -16).combined(with: .opacity), removal: .opacity)
+    }
+}
+
 /// Measurements, in points, for the controls that float over the line.
 private enum ShelfLayout {
     /// Below this width, Jump to shot shows only its icon and the search field leaves less room.
@@ -282,6 +350,8 @@ struct ScreenshotStrip: View {
     @State private var hasOverflow = false
     var handlers = ShotActionHandlers()
     var emptySearchMessage: String?
+    /// Seconds between screenshots hanging up one after another, or nil to show them at rest.
+    var entranceStep: Double?
     var body: some View {
         GeometryReader { geometry in
             let viewportWidth = geometry.size.width
@@ -305,8 +375,8 @@ struct ScreenshotStrip: View {
                     }
                     ScrollView(.horizontal) {
                         LazyHStack(alignment: .top, spacing: configuration.spacing) {
-                            ForEach(shots) { shot in
-                                ScreenshotCard(shot: shot, configuration: configuration, handlers: handlers)
+                            ForEach(Array(shots.enumerated()), id: \.element.id) { index, shot in
+                                card(shot, index: index)
                                     .frame(width: configuration.slotWidth, height: configuration.cardHeight, alignment: .top)
                                     .visualEffect { content, proxy in
                                         // Use the current on-screen position, so pegs stay on the wire while scrolling.
@@ -318,6 +388,7 @@ struct ScreenshotStrip: View {
                                         }
                                         return content.offset(y: drop)
                                     }
+                                    .transition(.lineCard)
                             }
                         }
                         .padding(.horizontal, 28)
@@ -363,6 +434,13 @@ struct ScreenshotStrip: View {
             }
         }
     }
+    private func card(_ shot: Shot, index: Int) -> ScreenshotCard {
+        // A short pause first, so the window is on screen before the first one moves.
+        ScreenshotCard(
+            shot: shot, configuration: configuration, handlers: handlers,
+            entranceDelay: entranceStep.map { 0.25 + Double(index) * $0 })
+    }
+
     private func destinations(_ indices: Range<Int>, reader: ScrollViewProxy) -> some View {
         ForEach(indices, id: \.self) { index in
             let shot = shots[index]
@@ -406,12 +484,20 @@ struct ScreenshotCard: View {
     let shot: Shot
     let configuration: Configuration
     var handlers = ShotActionHandlers()
+    /// When set, the card starts off the line and hangs up after this many seconds.
+    var entranceDelay: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
     @State private var thumbnail: DecodedThumbnail?
     @State private var failed = false
     @State private var hovered = false
-    @State private var swinging = false
+    @State private var hungUp = false
+    /// Pointing at a screenshot lifts it toward you. Reduce Motion keeps only the darker shadow.
+    private var lifts: Bool { configuration.animate && !reduceMotion }
+    private var lifted: Bool { hovered && lifts }
+    /// Extra shadow while pointed at, unless shadows are turned off.
+    private var liftShadow: Double { hovered && configuration.shadow > 0 ? 0.12 : 0 }
+    private var shadowDrop: Double { liftShadow > 0 ? 9 : 6 }
     private var radius: Double { configuration.frame == .photo ? 0 : configuration.cornerRadius }
     private var pixels: Int {
         let longestEdge = max(configuration.maximumImageWidth, configuration.imageHeight)
@@ -478,8 +564,14 @@ struct ScreenshotCard: View {
                                 .allowsHitTesting(false)
                         }
                     }
+                    .animation(lifts ? .snappy(duration: 0.18) : nil) {
+                        $0.scaleEffect(lifted ? 1.03 : 1, anchor: .top)
+                    }
                     .padding(.top, configuration.attachmentHeight)
+                // A new peg style drops onto the line when it is chosen in Settings.
                 Attachment(style: configuration.attachment, scale: configuration.clipScale)
+                    .id(configuration.attachment)
+                    .transition(.pegDrop)
                     .offset(y: -5).allowsHitTesting(false)
             }
             if configuration.showNames {
@@ -489,10 +581,15 @@ struct ScreenshotCard: View {
             }
         }
         .frame(width: size.width + 2 * configuration.frameInset)
-        .rotationEffect(
-            .degrees(configuration.sway && !reduceMotion && !hovered ? (swinging ? 1 : -1) : 0), anchor: .top
-        )
+        .modifier(SwayEffect(active: configuration.sway && !reduceMotion && !hovered, seed: shot.url.path))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: handlers.copiedID)
+        .modifier(HangEffect(progress: entranceDelay == nil || hungUp ? 1 : 0))
+        .task(id: entranceDelay == nil) {
+            guard let entranceDelay, !hungUp else { return }
+            try? await Task.sleep(for: .seconds(entranceDelay))
+            guard !Task.isCancelled else { return }
+            withAnimation(.lineArrival) { hungUp = true }
+        }
         .onHover { inside in
             hovered = inside
             handlers.hover(shot, inside)
@@ -512,13 +609,6 @@ struct ScreenshotCard: View {
         }
         .onDisappear {
             thumbnail = nil
-            swinging = false
-        }
-        .task(id: configuration.sway && !reduceMotion) {
-            swinging = false
-            if configuration.sway && !reduceMotion {
-                withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) { swinging = true }
-            }
         }
     }
 
@@ -571,8 +661,10 @@ struct ScreenshotCard: View {
                         configuration.ink.opacity(0.4), lineWidth: 1)
                 }
             }
-            // Keep the blur fixed as cards pass under the pointer during a swipe.
-            .shadow(color: .black.opacity(configuration.shadow), radius: 11, y: 6)
+            // Keep the blur fixed as cards pass under the pointer during a swipe: pointing at a card
+            // deepens its shadow by changing only the color and offset, never the radius.
+            .shadow(color: .black.opacity(configuration.shadow + liftShadow), radius: 11, y: shadowDrop)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: hovered)
             .overlay {
                 if handlers.isSelected(shot) {
                     RoundedRectangle(cornerRadius: radius + 3, style: .continuous)

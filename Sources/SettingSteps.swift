@@ -215,6 +215,35 @@ enum MenuBarGapStep: SettingStep {
     }
 }
 
+/// How many screenshots the line shows, not counting pinned ones.
+enum ShotLimitStep: SettingStep {
+    case thirty, sixty, oneTwenty, twoFifty, fiveHundred
+
+    var count: Int {
+        switch self {
+        case .thirty: return 30
+        case .sixty: return 60
+        case .oneTwenty: return 120
+        case .twoFifty: return 250
+        case .fiveHundred: return 500
+        }
+    }
+
+    var title: String { "\(count)" }
+
+    func apply(to configuration: inout Configuration) { configuration.maximumShots = count }
+
+    static func current(in configuration: Configuration) -> Self {
+        switch configuration.maximumShots {
+        case ..<45: return .thirty
+        case ..<90: return .sixty
+        case ..<185: return .oneTwenty
+        case ..<375: return .twoFifty
+        default: return .fiveHundred
+        }
+    }
+}
+
 extension Configuration {
     /// Changing the frame in Settings also restores the corner it needs: photo paper is square, and
     /// a rounded frame chosen after Original (which squares corners) gets the standard radius back.

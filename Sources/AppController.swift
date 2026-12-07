@@ -73,13 +73,20 @@ final class PointerCoalescer: Sendable {
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     let preferences = Preferences()
-    lazy var store = ScreenshotStore(configuration: preferences.configuration)
+    lazy var store: ScreenshotStore = {
+        let store = ScreenshotStore(configuration: preferences.configuration)
+        store.playSound = { LineSoundPlayer.shared.play($0) }
+        return store
+    }()
     let state = LineState()
     /// The line's window. It exists for the controller's whole life, so nothing needs to check it
     /// for nil; its content view is attached once the app has finished launching.
     private let panel = AppController.makePanel()
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
+    /// The Settings tab to reopen on, and whether the window has been placed on screen yet.
+    private var settingsTab: SettingsTab = .appearance
+    private var settingsPlaced = false
     private var subscription: AnyCancellable?
     private var undoLayoutSubscription: AnyCancellable?
     private var hiddenWork: DispatchWorkItem?
@@ -543,7 +550,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         hideFromMenu()
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 680, height: 780),
+                contentRect: NSRect(x: 0, y: 0, width: 680, height: 720),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered, defer: false
             )
@@ -552,20 +559,53 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             window.title = "Kodi Settings"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.contentView = NSHostingView(
-                rootView: SettingsView(
-                    preferences: preferences, store: store, lineState: state, shortcuts: shortcutStatus,
-                    chooseFolder: chooseFolder, toggleClothesline: { [weak self] in self?.toggle() },
-                    retryShortcuts: { [weak self] in self?.registerGlobalShortcuts() }))
-            window.minSize = NSSize(width: 620, height: 600)
+            window.minSize = NSSize(width: SettingsLayout.minimumWidth, height: SettingsLayout.minimumHeight)
             window.isReleasedWhenClosed = false
             window.delegate = self
-            window.center()
             settingsWindow = window
+        }
+        if let window = settingsWindow, !window.isVisible {
+            // A fresh view each time the window opens, so its screenshots hang up again. The tab is kept.
+            let hosting = NSHostingView(
+                rootView: SettingsView(
+                    preferences: preferences, store: store, lineState: state, shortcuts: shortcutStatus,
+                    tab: settingsTab, chooseFolder: chooseFolder,
+                    toggleClothesline: { [weak self] in self?.toggle() },
+                    retryShortcuts: { [weak self] in self?.registerGlobalShortcuts() },
+                    fitHeight: { [weak self] height, animated in
+                        self?.fitSettings(to: height, animated: animated)
+                    },
+                    tabChanged: { [weak self] in self?.settingsTab = $0 }))
+            window.contentView = hosting
+            hosting.layoutSubtreeIfNeeded()
+            // Centered once it has fitted its content; until then, centered as it is.
+            if !settingsPlaced { window.center() }
         }
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
+    /// Grows or shrinks the Settings window to fit its content, keeping its top edge in place.
+    private func fitSettings(to height: CGFloat, animated: Bool) {
+        guard let window = settingsWindow else { return }
+        let frame = SettingsWindowSizing.frame(
+            fitting: height, in: window.frame, minimumHeight: window.minSize.height,
+            visible: (window.screen ?? NSScreen.main)?.visibleFrame)
+        guard frame != window.frame else { return }
+        if animated && window.isVisible {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.25
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                window.animator().setFrame(frame, display: true)
+            }
+        } else {
+            window.setFrame(frame, display: window.isVisible)
+        }
+        if !settingsPlaced {
+            settingsPlaced = true
+            window.center()
+        }
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         // Clicking elsewhere closes an empty search, so the line can tuck away again.
         guard let window = notification.object as? NSWindow, window === panel, store.query.isEmpty else { return }

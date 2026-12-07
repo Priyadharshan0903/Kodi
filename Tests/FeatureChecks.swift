@@ -174,13 +174,27 @@ enum FeatureChecks {
         try await Task.sleep(for: .milliseconds(50))
         check(reader.calls == all.count, "Searching again does not read anything twice")
 
-        // Nothing to undo is a safe no-op.
+        // Nothing to undo is a safe no-op, and makes no sound.
+        let sounds = SoundLog()
+        store.playSound = { sounds.record($0) }
         check(!store.canUndo, "Nothing to undo before trashing")
         store.undoTrash()
-        check(store.error == nil, "Undo with nothing trashed does nothing")
+        try await Task.sleep(for: .milliseconds(50))
+        check(store.error == nil && sounds.played.isEmpty, "Undo with nothing trashed does nothing")
 
         // Preferences and shortcuts.
         check(Configuration().globalShortcuts, "Global shortcuts are on by default")
+        check(Configuration().playSounds, "Sounds are on by default")
+        let quiet = try JSONDecoder().decode(Configuration.self, from: Data(#"{"playSounds":false}"#.utf8))
+        let older = try JSONDecoder().decode(Configuration.self, from: Data(#"{"hideDelay":3}"#.utf8))
+        check(!quiet.playSounds && older.playSounds, "Turning sounds off is saved; older settings start on")
+        let start = Date()
+        check(
+            LineSoundPlayer.shouldPlay(lastPlayed: nil, now: start)
+                && !LineSoundPlayer.shouldPlay(lastPlayed: start, now: start.addingTimeInterval(0.05))
+                && LineSoundPlayer.shouldPlay(lastPlayed: start, now: start.addingTimeInterval(0.2)),
+            "A sound repeated straight away is skipped")
+        check(LineSound.allCases.allSatisfy { $0.url != nil }, "Every line sound has a file on this Mac")
         let shortcutsOff = try JSONDecoder().decode(
             Configuration.self, from: Data(#"{"globalShortcuts":false,"hideDelay":3}"#.utf8))
         check(!shortcutsOff.globalShortcuts && shortcutsOff.hideDelay == 3, "Shortcut preference decodes")
@@ -286,7 +300,7 @@ enum FeatureChecks {
         check(
             roundTrips(ImageSizeStep.self) && roundTrips(DepthStep.self) && roundTrips(HideStep.self)
                 && roundTrips(HoverAreaStep.self) && roundTrips(LineWidthStep.self)
-                && roundTrips(MenuBarGapStep.self),
+                && roundTrips(MenuBarGapStep.self) && roundTrips(ShotLimitStep.self),
             "Every Settings step reads back as itself")
         var legacy = Configuration()
         legacy.imageHeight = 130
@@ -315,6 +329,52 @@ enum FeatureChecks {
         look.railOpacity = 0
         look.setRail(.straight)
         check(look.railOpacity == 0.85, "Choosing a visible line makes it visible")
+        var limits = Configuration()
+        limits.maximumShots = 80
+        check(ShotLimitStep.current(in: limits) == .sixty, "An old limit shows the nearest choice")
+
+        // Motion: only screenshots that just arrived, or came back from the Trash, hang up.
+        let now = Date()
+        func made(_ name: String, secondsAgo: TimeInterval) -> Shot {
+            let date = now.addingTimeInterval(-secondsAgo)
+            return Shot(url: folder.appendingPathComponent(name), date: date, modified: date, fileSize: 1)
+        }
+        let old = made("old.png", secondsAgo: 3600)
+        let fresh = made("fresh.png", secondsAgo: 2)
+        let revealed = made("revealed.png", secondsAgo: 7200)
+        let putBack = made("back.png", secondsAgo: 9000)
+        check(
+            ScreenshotStore.arrivals(
+                old: [old], new: [fresh, old, revealed, putBack], returning: [putBack.url], now: now)
+                == [fresh.url, putBack.url],
+            "New and put-back screenshots arrive; ones revealed by the limit don't")
+        check(
+            ScreenshotStore.arrivals(old: [fresh, old], new: [fresh, old], returning: [], now: now).isEmpty,
+            "Screenshots already on the line never arrive again")
+
+        // Settings window: the header fits its screenshots, and the window fits its content.
+        let base = Configuration()
+        let empty = SettingsLayout.headerHeight(for: base, imageHeights: [], width: 680)
+        let landscape = SettingsLayout.headerHeight(for: base, imageHeights: [89, 89, 89, 89], width: 680)
+        let portrait = SettingsLayout.headerHeight(for: base, imageHeights: [104, 60], width: 680)
+        var large = base
+        ImageSizeStep.large.apply(to: &large)
+        let bigger = SettingsLayout.headerHeight(for: large, imageHeights: [144, 144, 144, 144], width: 680)
+        check(
+            empty == SettingsLayout.minimumHeaderHeight && landscape <= portrait && portrait <= bigger
+                && bigger <= SettingsLayout.maximumHeaderHeight,
+            "The header grows with its tallest screenshot, within its limits")
+        let visible = NSRect(x: 0, y: 0, width: 1440, height: 875)
+        let window = NSRect(x: 200, y: 100, width: 680, height: 700)
+        let shorter = SettingsWindowSizing.frame(
+            fitting: 500, in: window, minimumHeight: 420, visible: visible)
+        check(shorter.maxY == window.maxY && shorter.height == 500, "Fitting keeps the top edge in place")
+        let floor = SettingsWindowSizing.frame(fitting: 200, in: window, minimumHeight: 420, visible: visible)
+        check(floor.height == 420, "The window never shrinks below its minimum")
+        let tall = SettingsWindowSizing.frame(fitting: 2000, in: window, minimumHeight: 420, visible: visible)
+        check(
+            tall.height == visible.height && tall.minY >= visible.minY && tall.maxY <= visible.maxY,
+            "A tall tab is capped at the screen and stays on it")
         return count
     }
 }
@@ -346,4 +406,11 @@ final class CallCounter: @unchecked Sendable {
     private var count = 0
     var value: Int { lock.withLock { count } }
     func increment() { lock.withLock { count += 1 } }
+}
+
+/// Records the sounds a store asks for, in order.
+@MainActor
+final class SoundLog {
+    private(set) var played: [LineSound] = []
+    func record(_ sound: LineSound) { played.append(sound) }
 }

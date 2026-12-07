@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import ImageIO
+import SwiftUI
 
 struct Shot: Identifiable, Equatable, Sendable {
     let url: URL
@@ -235,6 +236,13 @@ final class ScreenshotStore: ObservableObject {
     private var indexTask: Task<Void, Never>?
     private var noticeTask: Task<Void, Never>?
     private var generation = 0
+    /// Screenshots put back from the Trash, so the scan that finds them hangs them up again.
+    private var returning: Set<URL> = []
+    /// Set when a setting changes what the folder shows, so the next scan doesn't treat the
+    /// screenshots it reveals as new arrivals.
+    private var suppressArrivals = false
+    /// Plays a line sound. The app connects this to the system; tests record what was asked for.
+    var playSound: (LineSound) -> Void = { _ in }
     private var actionInFlight = false
     private var scanning = false
     private var needsRescan = false
@@ -276,9 +284,13 @@ final class ScreenshotStore: ObservableObject {
             value.includeAllImages != configuration.includeAllImages
             || value.maximumShots != configuration.maximumShots || value.sortOrder != configuration.sortOrder
         configuration = value
-        if sourceChanged || filterChanged { generation += 1 }
+        if sourceChanged || filterChanged {
+            generation += 1
+            suppressArrivals = true
+        }
         if sourceChanged {
             folder = newFolder
+            returning = []
             shots = []
             loading = true
             clearSelection()
@@ -375,7 +387,16 @@ final class ScreenshotStore: ObservableObject {
             if currentGeneration == generation {
                 switch result {
                 case .success(let found):
-                    if found != shots { shots = found }
+                    if found != shots {
+                        let arriving =
+                            loading || suppressArrivals
+                            ? [] : Self.arrivals(old: shots, new: found, returning: returning, now: Date())
+                        returning.subtract(found.map(\.url))
+                        // New screenshots hang up with a swing; everything else changes in place.
+                        withAnimation(arriving.isEmpty ? nil : lineMotion(.lineArrival)) { shots = found }
+                        if !arriving.isEmpty { sound(.arrive) }
+                    }
+                    suppressArrivals = false
                     error = nil
                     forgetMissingPins(in: target)
                 case .failure(let problem):
@@ -643,7 +664,8 @@ final class ScreenshotStore: ObservableObject {
             }
             selection.subtract(batch.map(\.original))
             let gone = Set(batch.map(\.original))
-            shots.removeAll { gone.contains($0.url) }
+            withAnimation(lineMotion(.lineDeparture)) { shots.removeAll { gone.contains($0.url) } }
+            sound(.trash)
             showNotice(
                 batch.count == 1
                     ? "Moved \(batch[0].original.lastPathComponent) to Trash"
@@ -673,6 +695,8 @@ final class ScreenshotStore: ObservableObject {
                     }
                 }
             }.value
+            returning.formUnion(restored.map(\.original))
+            if !restored.isEmpty { sound(.putBack) }
             let repinned = restored.filter(\.wasPinned).map(\.original.path)
             if !repinned.isEmpty {
                 pinned.formUnion(repinned)
@@ -685,6 +709,31 @@ final class ScreenshotStore: ObservableObject {
             }
             reload()
         }
+    }
+
+    // MARK: Motion
+
+    /// How long after it was created a screenshot still counts as new when a scan finds it.
+    nonisolated static let arrivalWindow: TimeInterval = 30
+
+    /// Screenshots in `new` that just arrived: not on the line before, and either created moments
+    /// ago or put back from the Trash. Older ones revealed by a scan simply take their place.
+    nonisolated static func arrivals(old: [Shot], new: [Shot], returning: Set<URL>, now: Date) -> Set<URL> {
+        let known = Set(old.map(\.url))
+        let recent = now.addingTimeInterval(-arrivalWindow)
+        return Set(
+            new.lazy.filter { !known.contains($0.url) && (returning.contains($0.url) || $0.date > recent) }
+                .map(\.url))
+    }
+
+    /// One sound per change, however many screenshots it covers, when Settings allows sounds.
+    private func sound(_ sound: LineSound) {
+        if configuration.playSounds { playSound(sound) }
+    }
+
+    /// The line's motion, or nil when animation is turned off in Settings or by Reduce Motion.
+    private func lineMotion(_ animation: Animation) -> Animation? {
+        configuration.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? animation : nil
     }
 
     private func showNotice(_ text: String) {

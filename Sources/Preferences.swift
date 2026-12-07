@@ -177,6 +177,8 @@ struct Configuration: Codable, Equatable, Sendable {
     var clickAction: ClickAction = .open
     /// ⌃⌥K shows or hides the line and ⌃⌥F searches it, from any app.
     var globalShortcuts = true
+    /// Sounds when a screenshot arrives, moves to the Trash, or is put back.
+    var playSounds = true
 
     init() {}
 
@@ -187,7 +189,7 @@ struct Configuration: Codable, Equatable, Sendable {
         case verticalPosition, screenID, keepOnTop, autoHide, hideDelay
         case hoverWidthScale, revealOnIconHover
         case revealOnHover, startFolded, animate, maximumShots, sortOrder, reverseHorizontalScrolling
-        case customFolder, includeAllImages, clickAction, globalShortcuts
+        case customFolder, includeAllImages, clickAction, globalShortcuts, playSounds
     }
 
     init(from decoder: Decoder) throws {
@@ -228,6 +230,7 @@ struct Configuration: Codable, Equatable, Sendable {
         includeAllImages = value(.includeAllImages, fallback: includeAllImages)
         clickAction = value(.clickAction, fallback: clickAction)
         globalShortcuts = value(.globalShortcuts, fallback: globalShortcuts)
+        playSounds = value(.playSounds, fallback: playSounds)
         sanitize()
     }
 
