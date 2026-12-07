@@ -203,6 +203,14 @@ import UniformTypeIdentifiers
                 "Thumbnail respects size and aspect ratio")
             let cached = await service.load(original, pixels: 40)
             check(thumbnail === cached, "Repeated thumbnail uses cache")
+            let key = service.cacheKey(for: original, pixels: 40)
+            check(thumbnail != nil && service.cachedThumbnail(forKey: key) === thumbnail,
+                  "A returning card can display its cached pixels synchronously")
+            let revisit = CardFit.size(ratio: service.knownAspectRatio(for: original), imageHeight: 104)
+            check(revisit.width == 130 && revisit.height == 104,
+                  "A returning card reserves its decoded width before its image appears")
+            check(service.cachedThumbnail(forKey: service.cacheKey(for: original, pixels: 80)) == nil,
+                  "Cached layout can be reused while a different thumbnail resolution loads")
             _ = try writeImage("Screenshot one.png", red: 0.2, width: 200)
             try fileManager.setAttributes(
                 [.modificationDate: Date(timeIntervalSinceNow: 5)], ofItemAtPath: first.path)
@@ -210,8 +218,12 @@ import UniformTypeIdentifiers
                 folder: folder, allImages: false, order: .newest, limit: 60
             ).first { $0.url.lastPathComponent == first.lastPathComponent }!
             check(original.revision != changed.revision, "In-place edits change cache identity")
+            check(service.knownAspectRatio(for: changed) == nil, "An edited file cannot reuse stale layout dimensions")
             let updated = await service.load(changed, pixels: 40)
             check(updated?.image.height == 16 && updated !== thumbnail, "Updated file decodes fresh content")
+            service.clear()
+            check(service.knownAspectRatio(for: original) == nil && service.cachedThumbnail(forKey: key) == nil,
+                  "Clearing the thumbnail service releases both images and dimensions")
             let badURL = folder.appendingPathComponent("Screenshot broken.png")
             try Data("not an image".utf8).write(to: badURL)
             let invalid = Shot(url: badURL, date: Date(), modified: Date(), fileSize: 12)

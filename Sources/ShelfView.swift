@@ -86,7 +86,7 @@ struct ShelfBody: View {
 struct ScreenshotStrip: View {
     let configuration: Configuration
     let shots: [Shot]
-    @State private var contentWidth: CGFloat = 0
+    @State private var hasOverflow = false
     var handlers = ShotActionHandlers()
     var body: some View {
         let curved = configuration.rail == .curved
@@ -114,16 +114,21 @@ struct ScreenshotStrip: View {
                                 ScreenshotCard(shot: shot, configuration: configuration, handlers: handlers)
                                     .visualEffect { content, proxy in
                                         // Use the current on-screen position, so pegs stay on the wire while scrolling.
-                                        let x = proxy.frame(in: .named("screenshotStrip")).midX
-                                        let t = min(1, max(0, x / max(1, viewportWidth)))
-                                        return content.offset(
-                                            y: curved ? 4 * Configuration.wireSag * t * (1 - t) : 0)
+                                        var drop: CGFloat = 0
+                                        if curved {
+                                            let x = proxy.frame(in: .named("screenshotStrip")).midX
+                                            let t = min(1, max(0, x / max(1, viewportWidth)))
+                                            drop = 4 * Configuration.wireSag * t * (1 - t)
+                                        }
+                                        return content.offset(y: drop)
                                     }
                             }
                         }
                         .padding(.horizontal, 28)
                         .frame(minWidth: viewportWidth)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+                        .onGeometryChange(for: Bool.self) { $0.size.width > viewportWidth + 1 } action: {
+                            hasOverflow = $0
+                        }
                         .padding(.top, 12).padding(.bottom, 18)
                     }
                     .scrollIndicators(.never, axes: .horizontal)
@@ -131,7 +136,7 @@ struct ScreenshotStrip: View {
                     .coordinateSpace(name: "screenshotStrip")
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if contentWidth > viewportWidth + 1 {
+                    if hasOverflow {
                         Menu("Jump to shot") {
                             if shots.count <= 25 {
                                 destinations(shots.indices, reader: reader)
@@ -206,24 +211,23 @@ struct ScreenshotCard: View {
     var handlers = ShotActionHandlers()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
-    @State private var thumbnail: NSImage?
+    @State private var thumbnail: DecodedThumbnail?
     @State private var failed = false
     @State private var hovered = false
     @State private var swinging = false
-    /// The image as displayed; the card shrinks to the fitted image so rims and shadows hug the picture.
-    private var displaySize: (width: Double, height: Double) {
-        CardFit.size(
-            ratio: thumbnail.map { $0.size.width / max(1, $0.size.height) },
-            imageHeight: configuration.imageHeight)
-    }
-    private var width: Double { displaySize.width }
     private var radius: Double { configuration.frame == .photo ? 0 : configuration.cornerRadius }
     private var pixels: Int { Int(ceil(configuration.imageHeight * 2.4 * displayScale / 64)) * 64 }
 
     var body: some View {
+        let service = ThumbnailService.shared
+        let key = service.cacheKey(for: shot, pixels: pixels)
+        let current = thumbnail?.cacheKey == key ? thumbnail : nil
+        let size = CardFit.size(
+            ratio: current?.aspectRatio ?? service.knownAspectRatio(for: shot),
+            imageHeight: configuration.imageHeight)
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                imageButton
+                imageButton(image: current?.image, size: size)
                     .overlay(alignment: .topLeading) {
                         if hovered {
                             Button(role: .destructive) {
@@ -254,10 +258,10 @@ struct ScreenshotCard: View {
             if configuration.showNames {
                 Text(shot.url.deletingPathExtension().lastPathComponent)
                     .font(.system(size: 11)).foregroundStyle(configuration.secondaryInk)
-                    .lineLimit(1).truncationMode(.middle).frame(width: width).padding(.top, 8)
+                    .lineLimit(1).truncationMode(.middle).frame(width: size.width).padding(.top, 8)
             }
         }
-        .frame(width: width + (configuration.frame == .photo ? configuration.paperWidth * 2 : 0))
+        .frame(width: size.width + (configuration.frame == .photo ? configuration.paperWidth * 2 : 0))
         .scaleEffect(hovered && !reduceMotion ? 1.03 : 1, anchor: .top)
         .rotationEffect(
             .degrees(configuration.sway && !reduceMotion && !hovered ? (swinging ? 1 : -1) : 0), anchor: .top
@@ -265,13 +269,17 @@ struct ScreenshotCard: View {
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: hovered)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: handlers.copiedID)
         .onHover { hovered = $0 }
-        .task(id: "\(shot.revision)|\(pixels)") {
-            failed = false
-            let result = await ThumbnailService.shared.load(shot, pixels: pixels)
-            guard !Task.isCancelled else { return }
-            thumbnail = result.map {
-                NSImage(cgImage: $0.image, size: NSSize(width: $0.image.width, height: $0.image.height))
+        .onAppear {
+            if let cached = service.cachedThumbnail(forKey: key) {
+                thumbnail = cached
             }
+        }
+        .task(id: key) {
+            guard thumbnail?.cacheKey != key else { return }
+            failed = false
+            let result = await service.load(shot, pixels: pixels)
+            guard !Task.isCancelled else { return }
+            thumbnail = result
             failed = result == nil
         }
         .onDisappear {
@@ -286,14 +294,14 @@ struct ScreenshotCard: View {
         }
     }
 
-    private var imageButton: some View {
+    private func imageButton(image: CGImage?, size: (width: Double, height: Double)) -> some View {
         Button {
             handlers.perform(shot, configuration.clickAction.shotAction)
         } label: {
             ZStack(alignment: .top) {
-                if let thumbnail {
+                if let image {
                     // Aspect-fit without an artificial white mat, preserving the complete screenshot.
-                    Image(nsImage: thumbnail).resizable().scaledToFit().frame(
+                    Image(decorative: image, scale: 1).resizable().scaledToFit().frame(
                         maxWidth: .infinity, maxHeight: .infinity, alignment: .top
                     )
                     .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -305,7 +313,7 @@ struct ScreenshotCard: View {
                         .foregroundStyle(configuration.secondaryInk)
                 }
             }
-            .frame(width: width, height: displaySize.height)
+            .frame(width: size.width, height: size.height)
             .padding(configuration.frame == .photo ? configuration.paperWidth : 0)
             .background(configuration.frame == .photo ? Color.white : .clear)
             .overlay {
@@ -326,11 +334,8 @@ struct ScreenshotCard: View {
                         configuration.ink.opacity(0.4), lineWidth: 1)
                 }
             }
-            // A tight contact shadow plus a broad soft one reads as depth rather than a drop effect.
-            .shadow(color: .black.opacity(min(0.5, configuration.shadow * 0.8 + 0.06)), radius: 1.5, y: 1)
-            .shadow(
-                color: .black.opacity(configuration.shadow), radius: hovered ? 16 : 11, y: hovered ? 9 : 6
-            )
+            // Keep the blur fixed as cards pass under the pointer during a swipe.
+            .shadow(color: .black.opacity(configuration.shadow), radius: 11, y: 6)
             .contentShape(Rectangle())
             .overlay {
                 if handlers.copiedID == shot.url {
@@ -352,7 +357,7 @@ struct ScreenshotCard: View {
         .accessibilityAction(named: "Move to Trash") { handlers.trash(shot) }
         .help(shot.url.lastPathComponent)
         .onDrag {
-            guard thumbnail != nil, !failed else { return NSItemProvider() }
+            guard image != nil else { return NSItemProvider() }
             return handlers.drag(shot)
         }
         .contextMenu {

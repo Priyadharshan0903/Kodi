@@ -9,9 +9,7 @@ struct Shot: Identifiable, Equatable, Sendable {
     let fileSize: Int
     let version: FileVersion?
     var id: URL { url }
-    var revision: String {
-        "\(url.path)|\(version?.cacheKey ?? "\(modified.timeIntervalSince1970)|\(fileSize)")"
-    }
+    let revision: String
 
     init(url: URL, date: Date, modified: Date, fileSize: Int, version: FileVersion? = nil) {
         self.url = url
@@ -19,6 +17,7 @@ struct Shot: Identifiable, Equatable, Sendable {
         self.modified = modified
         self.fileSize = fileSize
         self.version = version
+        revision = "\(url.path)|\(version?.cacheKey ?? "\(modified.timeIntervalSince1970)|\(fileSize)")"
     }
 }
 
@@ -76,7 +75,13 @@ enum ScreenshotScanner {
 
 final class DecodedThumbnail: @unchecked Sendable {
     let image: CGImage
-    init(_ image: CGImage) { self.image = image }
+    let cacheKey: String
+    var aspectRatio: Double { Double(image.width) / Double(image.height) }
+
+    init(image: CGImage, cacheKey: String) {
+        self.image = image
+        self.cacheKey = cacheKey
+    }
 }
 
 final class DecodeCancellation: @unchecked Sendable {
@@ -90,6 +95,8 @@ final class DecodeCancellation: @unchecked Sendable {
 final class ThumbnailService: @unchecked Sendable {
     static let shared = ThumbnailService()
     private let cache = NSCache<NSString, DecodedThumbnail>()
+    // Keep the layout of previously visited shots even after their larger bitmap is evicted.
+    private let aspectRatios = NSCache<NSString, NSNumber>()
     private let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "local.kodi.thumbnails"
@@ -100,12 +107,25 @@ final class ThumbnailService: @unchecked Sendable {
     init() {
         cache.totalCostLimit = 48 * 1024 * 1024
         cache.countLimit = 100
+        aspectRatios.countLimit = 500
     }
+    func cacheKey(for shot: Shot, pixels: Int) -> String {
+        "\(shot.revision)|\(min(max(1, pixels), 2048))"
+    }
+
+    func cachedThumbnail(forKey key: String) -> DecodedThumbnail? {
+        cache.object(forKey: key as NSString)
+    }
+
+    func knownAspectRatio(for shot: Shot) -> Double? {
+        aspectRatios.object(forKey: shot.revision as NSString)?.doubleValue
+    }
+
     func load(_ shot: Shot, pixels: Int) async -> DecodedThumbnail? {
         guard !Task.isCancelled else { return nil }
         let pixels = min(max(1, pixels), 2048)
-        let key = "\(shot.revision)|\(pixels)"
-        if let cached = cache.object(forKey: key as NSString) { return cached }
+        let key = cacheKey(for: shot, pixels: pixels)
+        if let cached = cachedThumbnail(forKey: key) { return cached }
         let cancellation = DecodeCancellation()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
@@ -133,7 +153,8 @@ final class ThumbnailService: @unchecked Sendable {
                                 source, 0, options as CFDictionary)
                         else { return nil }
                         guard !cancellation.cancelled else { return nil }
-                        let decoded = DecodedThumbnail(cgImage)
+                        let decoded = DecodedThumbnail(image: cgImage, cacheKey: key)
+                        aspectRatios.setObject(NSNumber(value: decoded.aspectRatio), forKey: shot.revision as NSString)
                         cache.setObject(
                             decoded, forKey: key as NSString, cost: cgImage.bytesPerRow * cgImage.height)
                         return decoded
@@ -145,7 +166,10 @@ final class ThumbnailService: @unchecked Sendable {
             cancellation.cancel()
         }
     }
-    func clear() { cache.removeAllObjects() }
+    func clear() {
+        cache.removeAllObjects()
+        aspectRatios.removeAllObjects()
+    }
 }
 
 final class FolderWatcher {
