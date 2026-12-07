@@ -389,12 +389,25 @@ final class ScreenshotStore: ObservableObject {
         PinStorage.save(pinned, to: pinStorage)
     }
 
-    private func accepts(_ shot: Shot) -> Bool {
-        guard shots.contains(shot), ScreenshotFile.isCurrent(shot) else {
-            error = ScreenshotFileError.changed.localizedDescription
-            return false
+    private func accepts(_ shot: Shot) -> Bool { !verified([shot]).isEmpty }
+
+    /// The targets that are still on the line and unchanged on disk since the scan. Every file action
+    /// that hands paths to macOS (open, copy, drag, share, Quick Look, Trash) goes through this, so a
+    /// file replaced by a symlink or by different content is never passed on. Skipped targets trigger
+    /// a rescan and, when `reportingSkipped`, an error on the line.
+    func verified(_ targets: [Shot], reportingSkipped: Bool = true) -> [Shot] {
+        let onLine = Dictionary(shots.map { ($0.url, $0) }, uniquingKeysWith: { first, _ in first })
+        let accepted = targets.filter { onLine[$0.url] == $0 && ScreenshotFile.isCurrent($0) }
+        let skipped = targets.count - accepted.count
+        guard skipped > 0 else { return accepted }
+        if reportingSkipped {
+            error =
+                accepted.isEmpty
+                ? ScreenshotFileError.changed.localizedDescription
+                : "\(skipped) of \(targets.count) screenshots changed or moved and were skipped. Refresh the line and try again."
         }
-        return true
+        reload()
+        return accepted
     }
 
     func perform(_ shot: Shot, action: ShotAction) {
@@ -458,11 +471,8 @@ final class ScreenshotStore: ObservableObject {
             perform(shot, action: .copyImage)
             return
         }
-        let accepted = targets.filter { shots.contains($0) && ScreenshotFile.isCurrent($0) }
-        guard !accepted.isEmpty else {
-            error = ScreenshotFileError.changed.localizedDescription
-            return
-        }
+        let accepted = verified(targets)
+        guard !accepted.isEmpty else { return }
         NSPasteboard.general.clearContents()
         if NSPasteboard.general.writeObjects(accepted.map { $0.url as NSURL }) {
             if let first = accepted.first { confirmCopy(first) }
@@ -570,11 +580,8 @@ final class ScreenshotStore: ObservableObject {
     func trash(_ shot: Shot) { trash([shot]) }
 
     func trash(_ targets: [Shot]) {
-        let accepted = targets.filter { shots.contains($0) && ScreenshotFile.isCurrent($0) }
-        guard !accepted.isEmpty else {
-            error = ScreenshotFileError.changed.localizedDescription
-            return
-        }
+        let accepted = verified(targets)
+        guard !accepted.isEmpty else { return }
         let urls = accepted.map(\.url)
         let pinnedPaths = pinned.intersection(urls.map(\.path))
         NSWorkspace.shared.recycle(urls) { [weak self] moved, problem in

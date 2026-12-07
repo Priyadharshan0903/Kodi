@@ -12,12 +12,8 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource {
         return panel.isVisible
     }
 
-    /// Opens Quick Look at `index`, or closes it when it is already open, as Space does in Finder.
-    func toggle(_ urls: [URL], index: Int) {
-        if isVisible {
-            QLPreviewPanel.shared()?.orderOut(nil)
-            return
-        }
+    /// Opens Quick Look on `urls` at `index`.
+    func open(_ urls: [URL], index: Int) {
         guard !urls.isEmpty, let panel = QLPreviewPanel.shared() else { return }
         self.urls = urls
         NSApplication.shared.activate(ignoringOtherApps: true)
@@ -25,6 +21,12 @@ final class QuickLookController: NSObject, QLPreviewPanelDataSource {
         panel.reloadData()
         panel.currentPreviewItemIndex = min(max(0, index), urls.count - 1)
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// Closes Quick Look, as a second Space does in Finder.
+    func close() {
+        guard isVisible else { return }
+        QLPreviewPanel.shared()?.orderOut(nil)
     }
 
     func attach(_ panel: QLPreviewPanel) {

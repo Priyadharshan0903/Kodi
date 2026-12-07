@@ -578,18 +578,30 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         panel.makeKey()
     }
 
+    /// Quick Look opens at `shot` and can page through the selection, or the whole line. Only files
+    /// that are unchanged since the scan are previewed; a changed `shot` shows an error instead.
     private func showQuickLook(from shot: Shot?) {
-        let list = store.selection.isEmpty ? store.visibleShots : store.selectedShots
+        if quickLook.isVisible {
+            quickLook.close()
+            return
+        }
+        if let shot, store.verified([shot]).isEmpty { return }
+        let candidates = store.selection.isEmpty ? store.visibleShots : store.selectedShots
+        // Neighbors are only for paging, so a changed one is left out without interrupting the preview.
+        let list = store.verified(candidates, reportingSkipped: false)
         guard !list.isEmpty else { return }
         let index = shot.flatMap { target in list.firstIndex { $0.url == target.url } } ?? 0
-        quickLook.toggle(list.map(\.url), index: index)
+        quickLook.open(list.map(\.url), index: index)
     }
 
+    /// Shares only files that are unchanged since the scan, so a file swapped for a symlink or other
+    /// content after it was displayed is never sent to AirDrop, Mail, or Messages.
     private func share(_ shots: [Shot]) {
-        guard !shots.isEmpty else { return }
+        let verified = store.verified(shots)
+        guard !verified.isEmpty else { return }
         hiddenWork?.cancel()
         hiddenWork = nil
-        sharing.share(shots.map(\.url), at: NSEvent.mouseLocation)
+        sharing.share(verified.map(\.url), at: NSEvent.mouseLocation)
     }
 
     nonisolated override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }

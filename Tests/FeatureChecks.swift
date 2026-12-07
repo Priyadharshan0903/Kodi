@@ -148,6 +148,34 @@ enum FeatureChecks {
         keys.hover(all[0], inside: false)
         keys.selectAll()
         check(keys.canPerform(.trash) && keys.canPerform(.escape), "A selection can be trashed or cleared")
+
+        // Share, Quick Look, and other file actions receive only files unchanged since the scan.
+        let verifying = ScreenshotStore(configuration: Configuration(), monitoring: false)
+        verifying.loadPreview(Array(all.prefix(3)))
+        check(verifying.verified(Array(all.prefix(3))) == Array(all.prefix(3)), "Unchanged screenshots pass")
+        check(verifying.error == nil, "Unchanged screenshots raise no error")
+        check(verifying.verified([all[3]]).isEmpty, "A screenshot that is not on the line is refused")
+        check(
+            verifying.error == ScreenshotFileError.changed.localizedDescription,
+            "Refusing the only target explains why")
+        verifying.error = nil
+        // Replace a displayed file with a symlink to another file, as a swap after the scan would.
+        let secret = folder.appendingPathComponent("secret.txt")
+        try Data("private".utf8).write(to: secret)
+        try FileManager.default.removeItem(at: all[1].url)
+        try FileManager.default.createSymbolicLink(at: all[1].url, withDestinationURL: secret)
+        // Rewrite another file in place with different content.
+        try Data("changed".utf8).write(to: all[2].url)
+        let survivors = verifying.verified(Array(all.prefix(3)))
+        check(survivors == [all[0]], "Symlinked and rewritten screenshots are never handed on")
+        check(
+            verifying.error?.hasPrefix("2 of 3 screenshots") == true,
+            "Skipping part of a selection is reported")
+        verifying.error = nil
+        let neighbors = verifying.verified([all[0], all[1]], reportingSkipped: false)
+        check(
+            neighbors == [all[0]] && verifying.error == nil,
+            "Quick Look neighbors are filtered without an error")
         return count
     }
 }
