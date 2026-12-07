@@ -260,7 +260,7 @@ struct SettingsView: View {
                     "\(KeyCombination.toggleLine.symbols) shows or hides, \(KeyCombination.search.symbols) searches",
                     isOn: $preferences.configuration.globalShortcuts)
                 helpText(
-                    "These work from any app. With the pointer on the line: Space opens Quick Look, Delete moves to Trash, ⌘C copies, ⌘Z puts back, ⌘A selects all, and Escape clears. ⌘-click or ⇧-click screenshots to select several."
+                    "These work from any app. After you click the line or press ⌃⌥F: Space opens Quick Look, Delete moves to Trash, ⌘C copies, ⌘Z puts back, ⌘A selects all, and Escape clears. Keys typed in other apps are never taken. ⌘-click or ⇧-click screenshots to select several."
                 )
             }
             settingGroup("Browsing the line") {

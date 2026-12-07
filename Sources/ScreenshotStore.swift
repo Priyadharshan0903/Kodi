@@ -555,6 +555,16 @@ final class ScreenshotStore: ObservableObject {
         return hoveredShot.map { [$0] } ?? []
     }
 
+    /// Whether a line key has something to act on now. Keys that do not apply are left to the system.
+    func canPerform(_ key: LineKey) -> Bool {
+        switch key {
+        case .quickLook, .trash, .copy: return !keyboardTargets.isEmpty
+        case .undo: return canUndo
+        case .selectAll: return !shots.isEmpty
+        case .escape: return !selection.isEmpty || searchActive
+        }
+    }
+
     // MARK: Trash and undo
 
     func trash(_ shot: Shot) { trash([shot]) }

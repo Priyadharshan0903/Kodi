@@ -1,9 +1,9 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Keyboard shortcuts through the Carbon hot key API. Unlike a global key monitor, this needs no
-/// Accessibility or Input Monitoring permission. Kodi registers its line shortcuts (Space, Delete,
-/// ⌘Z, ⌘C, Escape) only while the pointer is on the line, so typing elsewhere is never taken.
+/// System-wide shortcuts through the Carbon hot key API. Unlike a global key monitor, this needs no
+/// Accessibility or Input Monitoring permission. A registered combination is taken from every app,
+/// so only the deliberate ⌃⌥ shortcuts are registered here; line keys use `LineKey` instead.
 @MainActor
 final class HotKeyCenter {
     static let shared = HotKeyCenter()
@@ -99,5 +99,35 @@ struct KeyCombination: Equatable, Sendable {
         if modifiers.contains(.shift) { text += "⇧" }
         if modifiers.contains(.command) { text += "⌘" }
         return text + key.uppercased()
+    }
+
+    /// The modifiers that distinguish shortcuts; Caps Lock, Fn, and keypad flags are ignored.
+    static let significantModifiers: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+
+    func matches(keyCode: Int, modifiers: NSEvent.ModifierFlags) -> Bool {
+        let significant = Self.significantModifiers
+        return keyCode == self.keyCode
+            && modifiers.intersection(significant) == self.modifiers.intersection(significant)
+    }
+}
+
+/// Keys that act on the line. They are handled only for key events delivered to Kodi's own panel,
+/// which happens after a click on the line or ⌃⌥F, so keys typed in other apps are never taken.
+enum LineKey: CaseIterable, Sendable {
+    case quickLook, trash, copy, undo, selectAll, escape
+
+    var combination: KeyCombination {
+        switch self {
+        case .quickLook: return .quickLook
+        case .trash: return .trash
+        case .copy: return .copy
+        case .undo: return .undo
+        case .selectAll: return .selectAll
+        case .escape: return .escape
+        }
+    }
+
+    static func matching(keyCode: Int, modifiers: NSEvent.ModifierFlags) -> LineKey? {
+        allCases.first { $0.combination.matches(keyCode: keyCode, modifiers: modifiers) }
     }
 }

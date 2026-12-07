@@ -8,7 +8,7 @@ import SwiftUI
 final class ShelfPanel: NSPanel {
     var reverseHorizontalScrolling = false
 
-    override func sendEvent(_ event: NSEvent) {
+    private func handleScroll(_ event: NSEvent) {
         guard reverseHorizontalScrolling, event.type == .scrollWheel,
               !event.modifierFlags.contains(.control),
               abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY), event.scrollingDeltaX != 0,
@@ -26,6 +26,13 @@ final class ShelfPanel: NSPanel {
         bounds.origin.x += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : scroll.horizontalLineScroll)
         clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
         scroll.reflectScrolledClipView(clip)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        // A click on the line gives it keyboard focus without activating Kodi, so line keys
+        // (Space, Delete, ⌘C…) work only after the person has deliberately chosen the line.
+        if !isKeyWindow, [.leftMouseDown, .rightMouseDown].contains(event.type) { makeKey() }
+        handleScroll(event)
     }
 
     override var canBecomeKey: Bool { true }
@@ -60,18 +67,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var revealedDisplayID: String?
     private let quickLook = QuickLookController()
     private let sharing = ShareController()
-    private var storeSubscription: AnyCancellable?
     private var globalShortcutIDs: [UInt32] = []
     private var globalShortcutsRegistered = false
-    private var lineKeyIDs: [LineKey: UInt32] = [:]
-    private var lastPointerActivity: TimeInterval = 0
-    private var lastPointerLocation = CGPoint(x: -1, y: -1)
-    private var lineKeysExpiry: DispatchWorkItem?
+    private var keyMonitor: Any?
     /// A line shown with the keyboard shortcut stays down until the pointer visits it, or briefly.
     private var revealedByShortcut = false
     private var shortcutRevealWork: DispatchWorkItem?
-    /// Line shortcuts stay armed this long after the pointer last moved, unless the line has keyboard focus.
-    private static let lineKeysIdleWindow: TimeInterval = 8
     private var screen: NSScreen? {
         let setting = preferences.configuration.screenID
         let id = setting == Configuration.pointerDisplay ? revealedDisplayID : setting
@@ -122,10 +123,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             for: .milliseconds(80), scheduler: RunLoop.main
         )
         .sink { [weak self] _ in self?.applyConfiguration() }
-        // Line shortcuts follow hover, selection, search, and undo state.
-        storeSubscription = store.objectWillChange.merge(with: state.objectWillChange)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshLineKeys() }
+        installKeyMonitor()
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -305,11 +303,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private func updatePointer() {
         guard panel != nil else { return }
         let pointer = NSEvent.mouseLocation
-        if pointer != lastPointerLocation {
-            lastPointerLocation = pointer
-            lastPointerActivity = ProcessInfo.processInfo.systemUptime
-        }
-        defer { refreshLineKeys() }
         let target = revealDisplay(at: pointer)
         if target == nil { hoverSuppressed = false }
         if state.expanded, let screen {
@@ -547,6 +540,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     func applicationWillTerminate(_ notification: Notification) {
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         HotKeyCenter.shared.unregisterAll()
         store.shutdown()
         animationGeneration += 1
@@ -636,62 +630,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         }
     }
 
-    private enum LineKey: CaseIterable {
-        case quickLook, trash, copy, undo, selectAll, escape
-
-        var combination: KeyCombination {
-            switch self {
-            case .quickLook: return .quickLook
-            case .trash: return .trash
-            case .copy: return .copy
-            case .undo: return .undo
-            case .selectAll: return .selectAll
-            case .escape: return .escape
-            }
+    /// A local monitor sees only key events macOS delivers to Kodi. Line keys are handled when they
+    /// are addressed to the line's panel, which holds keyboard focus only after a click on the line
+    /// or ⌃⌥F. Typing in other apps never reaches it, and the search field keeps its own keys.
+    private func installKeyMonitor() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let handled = MainActor.assumeIsolated { self?.handleLineKey(event) ?? false }
+            return handled ? nil : event
         }
     }
 
-    /// Line shortcuts are borrowed only while the pointer is on the line and recently moved, or while
-    /// the line has keyboard focus, and never while you type in the search field.
-    private func refreshLineKeys() {
-        guard panel != nil else { return }
-        let wanted = wantedLineKeys()
-        for key in LineKey.allCases {
-            if wanted.contains(key) {
-                guard lineKeyIDs[key] == nil else { continue }
-                let combination = key.combination
-                lineKeyIDs[key] = HotKeyCenter.shared.register(
-                    keyCode: combination.keyCode, modifiers: combination.modifiers
-                ) { [weak self] in self?.performLineKey(key) }
-            } else if let identifier = lineKeyIDs.removeValue(forKey: key) {
-                HotKeyCenter.shared.unregister(identifier)
-            }
-        }
-        scheduleLineKeysExpiry(active: !wanted.isEmpty)
-    }
-
-    private func wantedLineKeys() -> Set<LineKey> {
-        guard state.expanded, !state.transitioning, panel.isVisible, !store.searchFocused,
-            panel.frame.contains(NSEvent.mouseLocation)
-        else { return [] }
-        let recent =
-            ProcessInfo.processInfo.systemUptime - lastPointerActivity < Self.lineKeysIdleWindow
-        guard recent || panel.isKeyWindow else { return [] }
-        var keys: Set<LineKey> = []
-        if !store.keyboardTargets.isEmpty { keys.formUnion([.quickLook, .trash, .copy]) }
-        if store.canUndo { keys.insert(.undo) }
-        if !store.selection.isEmpty || store.searchActive { keys.insert(.escape) }
-        if !store.visibleShots.isEmpty { keys.insert(.selectAll) }
-        return keys
-    }
-
-    private func scheduleLineKeysExpiry(active: Bool) {
-        lineKeysExpiry?.cancel()
-        lineKeysExpiry = nil
-        guard active else { return }
-        let work = DispatchWorkItem { [weak self] in self?.refreshLineKeys() }
-        lineKeysExpiry = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lineKeysIdleWindow + 0.1, execute: work)
+    /// Returns true when the event was a line key that Kodi consumed.
+    private func handleLineKey(_ event: NSEvent) -> Bool {
+        guard let panel, event.window === panel, panel.isKeyWindow, state.expanded, !state.transitioning,
+            !(panel.firstResponder is NSText),
+            let key = LineKey.matching(keyCode: Int(event.keyCode), modifiers: event.modifierFlags),
+            store.canPerform(key)
+        else { return false }
+        // Holding a key down must not trash or copy one screenshot after another.
+        if !event.isARepeat { performLineKey(key) }
+        return true
     }
 
     private func performLineKey(_ key: LineKey) {
@@ -709,6 +667,5 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         case .escape:
             if !store.selection.isEmpty { store.clearSelection() } else { store.endSearch() }
         }
-        refreshLineKeys()
     }
 }

@@ -115,6 +115,39 @@ enum FeatureChecks {
         check(KeyCombination.toggleLine.symbols == "⌃⌥K", "Show/hide shortcut is ⌃⌥K")
         check(KeyCombination.search.symbols == "⌃⌥F", "Search shortcut is ⌃⌥F")
         check(HotKeyCenter.carbonModifiers([]) == 0, "No modifiers map to zero")
+
+        // Line keys: exact modifier matching, so ⌘⌥C or ⇧Space never trigger a line action.
+        let copyKey = KeyCombination.copy.keyCode
+        check(LineKey.matching(keyCode: copyKey, modifiers: [.command]) == .copy, "⌘C is Copy")
+        check(
+            LineKey.matching(keyCode: copyKey, modifiers: [.command, .option]) == nil,
+            "Extra modifiers do not match a line key")
+        check(LineKey.matching(keyCode: copyKey, modifiers: []) == nil, "Plain C is not Copy")
+        check(
+            LineKey.matching(keyCode: KeyCombination.quickLook.keyCode, modifiers: [.capsLock]) == .quickLook,
+            "Caps Lock does not change a line key")
+        check(
+            LineKey.matching(keyCode: KeyCombination.trash.keyCode, modifiers: [.shift]) == nil,
+            "Shift-Delete is not Move to Trash")
+
+        // Line keys apply only when they have something to act on; otherwise the key passes through.
+        let keys = ScreenshotStore(configuration: Configuration(), monitoring: false)
+        check(!keys.canPerform(.selectAll), "Select all needs screenshots")
+        keys.loadPreview(all)
+        check(keys.canPerform(.selectAll), "Select all applies to a line with screenshots")
+        check(
+            !keys.canPerform(.trash) && !keys.canPerform(.copy) && !keys.canPerform(.quickLook),
+            "Without a hovered or selected screenshot, Delete, ⌘C, and Space are left alone")
+        check(
+            !keys.canPerform(.escape) && !keys.canPerform(.undo),
+            "Escape and ⌘Z need a selection, search, or something to undo")
+        keys.hover(all[0], inside: true)
+        check(
+            keys.canPerform(.trash) && keys.canPerform(.copy),
+            "A hovered screenshot can be trashed or copied")
+        keys.hover(all[0], inside: false)
+        keys.selectAll()
+        check(keys.canPerform(.trash) && keys.canPerform(.escape), "A selection can be trashed or cleared")
         return count
     }
 }

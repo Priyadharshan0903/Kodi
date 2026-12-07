@@ -199,7 +199,7 @@ struct ShelfBody: View {
                     Text(text).lineLimit(1).truncationMode(.middle)
                 }
                 Button("Undo") { store.undoTrash() }
-                    .help("Put back (⌘Z with the pointer on the line)")
+                    .help("Put back (⌘Z after clicking the line)")
             }
             .font(.system(size: 12))
             .padding(.horizontal, 12).padding(.vertical, 6)
