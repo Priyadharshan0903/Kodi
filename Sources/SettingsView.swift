@@ -347,10 +347,11 @@ struct SettingsView: View {
                 helpText(
                     "Files in your folder are kept when you change this limit. Pinned screenshots are always shown and don’t count toward it."
                 )
-                row("Pinned screenshots") {
+                row("Pinned in this folder") {
+                    let folderPins = store.folderPins.count
                     HStack(spacing: 12) {
-                        Text("\(store.pinned.count)").monospacedDigit().foregroundStyle(muted)
-                        Button("Unpin all") { store.unpinAll() }.disabled(store.pinned.isEmpty)
+                        Text("\(folderPins)").monospacedDigit().foregroundStyle(muted)
+                        Button("Unpin all") { store.unpinAllInFolder() }.disabled(folderPins == 0)
                     }.frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 Button("Refresh screenshots") { store.reload() }.padding(.top, 10)

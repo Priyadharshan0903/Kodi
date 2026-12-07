@@ -12,7 +12,9 @@ enum ShotArrangement {
     }
 }
 
-/// Pins are saved as file paths, so they survive relaunches and folder changes.
+/// Pins are saved as file paths, so they survive relaunches and folder changes. Paths are stored
+/// in the clear: they name files already listed in a folder the person can read, so hashing them
+/// would hide nothing and would prevent pruning pins for files that are gone.
 enum PinStorage {
     static let key = "kodi.pins.v1"
 
@@ -26,6 +28,15 @@ enum PinStorage {
     static func save(_ pins: Set<String>, to storage: (any PreferencesStorage)?) {
         guard let storage, let data = try? JSONEncoder().encode(pins.sorted()) else { return }
         storage.set(data, forKey: key)
+    }
+
+    /// The pins whose file sits directly in `folder`. Paths are compared in standard form, so a
+    /// trailing slash or `..` in the folder setting does not hide its pins.
+    static func pins(_ pins: Set<String>, in folder: URL) -> Set<String> {
+        let folderPath = folder.standardizedFileURL.path
+        return pins.filter {
+            URL(fileURLWithPath: $0).deletingLastPathComponent().standardizedFileURL.path == folderPath
+        }
     }
 }
 

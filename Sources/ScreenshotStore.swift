@@ -229,11 +229,21 @@ final class ScreenshotStore: ObservableObject {
     private var selectionAnchor: URL?
     private var undoStack: [[TrashedShot]] = []
     private let pinStorage: (any PreferencesStorage)?
+    /// Reads a screenshot's text off the main thread. Nil disables text search indexing.
+    private let recognizeText: (@Sendable (Shot) -> String?)?
+    /// Text is read only after the first search, then kept current for the rest of the session.
+    private var textIndexingEnabled = false
     static let undoLimit = 20
 
-    init(configuration: Configuration, monitoring: Bool = true, pinStorage: (any PreferencesStorage)? = nil) {
+    /// `textRecognizer` defaults to on-device recognition for a monitoring store, and to none for
+    /// previews and tests, which can pass their own to exercise indexing without Vision.
+    init(
+        configuration: Configuration, monitoring: Bool = true, pinStorage: (any PreferencesStorage)? = nil,
+        textRecognizer: (@Sendable (Shot) -> String?)? = nil
+    ) {
         self.configuration = configuration
         self.monitoring = monitoring
+        recognizeText = textRecognizer ?? (monitoring ? { @Sendable in TextRecognizer.text(in: $0) } : nil)
         if let pinStorage {
             self.pinStorage = pinStorage
         } else if monitoring {
@@ -353,7 +363,7 @@ final class ScreenshotStore: ObservableObject {
                 case .success(let found):
                     if found != shots { shots = found }
                     error = nil
-                    forgetMissing(in: target)
+                    forgetMissingPins(in: target)
                 case .failure(let problem):
                     shots = []
                     error = "Couldn’t read \(target.lastPathComponent): \(problem.localizedDescription)"
@@ -378,11 +388,12 @@ final class ScreenshotStore: ObservableObject {
         indexText()
     }
 
-    /// Pins for files that no longer exist in the scanned folder are forgotten.
-    private func forgetMissing(in scannedFolder: URL) {
-        let missing = pinned.filter { path in
-            URL(fileURLWithPath: path).deletingLastPathComponent().path == scannedFolder.path
-                && !FileManager.default.fileExists(atPath: path)
+    /// Pins for files that no longer exist in the scanned folder are forgotten. Pins in other folders
+    /// are kept for when that folder is chosen again, and are not checked, because touching a folder
+    /// the person has moved away from could raise a macOS privacy prompt for it.
+    func forgetMissingPins(in scannedFolder: URL) {
+        let missing = PinStorage.pins(pinned, in: scannedFolder).filter {
+            !FileManager.default.fileExists(atPath: $0)
         }
         guard !missing.isEmpty else { return }
         pinned.subtract(missing)
@@ -511,9 +522,14 @@ final class ScreenshotStore: ObservableObject {
         reload()
     }
 
-    func unpinAll() {
-        guard !pinned.isEmpty else { return }
-        pinned = []
+    /// Pins in the current folder: the ones the person can see on the line and in Settings.
+    var folderPins: Set<String> { PinStorage.pins(pinned, in: folder) }
+
+    /// Unpins every screenshot in the current folder. Pins in other folders are left alone.
+    func unpinAllInFolder() {
+        let here = folderPins
+        guard !here.isEmpty else { return }
+        pinned.subtract(here)
         PinStorage.save(pinned, to: pinStorage)
         reload()
     }
@@ -691,6 +707,7 @@ final class ScreenshotStore: ObservableObject {
     func beginSearch() {
         searchActive = true
         searchRequest += 1
+        textIndexingEnabled = true
         indexText()
     }
 
@@ -701,23 +718,38 @@ final class ScreenshotStore: ObservableObject {
         query = ""
     }
 
-    /// Reads the text in screenshots that have not been read yet, one at a time in the background.
+    /// Reads the text in screenshots that have not been read yet, one at a time in the background,
+    /// in line order. Scans call this often: a running reader is never restarted, it simply picks
+    /// up the current line when it finishes each screenshot, so no screenshot is read twice and at
+    /// most one recognition runs at a time.
     private func indexText() {
-        guard monitoring else { return }
-        let pending = shots.filter { recognizedText[$0.revision] == nil }
-        pendingTextCount = pending.count
-        indexTask?.cancel()
-        indexTask = nil
-        guard !pending.isEmpty else { return }
+        guard textIndexingEnabled, let recognizeText else { return }
+        updatePendingTextCount()
+        guard indexTask == nil, pendingTextCount > 0 else { return }
         indexTask = Task { [weak self] in
-            for shot in pending {
-                guard !Task.isCancelled else { return }
-                let text = await Task.detached(priority: .utility) { TextRecognizer.text(in: shot) }.value
+            while !Task.isCancelled, let shot = self?.nextUnreadShot() {
+                let text = await Task.detached(priority: .utility) { recognizeText(shot) }.value
                 guard !Task.isCancelled, let self else { return }
-                self.recognizedText[shot.revision] = ShotSearch.fold(text ?? "")
-                self.pendingTextCount = max(0, self.pendingTextCount - 1)
+                self.finishReading(shot, text: text)
             }
+            if !Task.isCancelled { self?.indexTask = nil }
         }
+    }
+
+    private func nextUnreadShot() -> Shot? { shots.first { recognizedText[$0.revision] == nil } }
+
+    private func finishReading(_ shot: Shot, text: String?) {
+        // A screenshot that changed or left the line while it was read is not kept; its new revision,
+        // if any, is read in turn. A failed read is stored as empty, so it is not retried endlessly.
+        if shots.contains(where: { $0.revision == shot.revision }) {
+            recognizedText[shot.revision] = ShotSearch.fold(text ?? "")
+        }
+        updatePendingTextCount()
+    }
+
+    private func updatePendingTextCount() {
+        let pending = shots.count { recognizedText[$0.revision] == nil }
+        if pending != pendingTextCount { pendingTextCount = pending }
     }
 
     /// Test and preview support: supplies recognized text without running text recognition.

@@ -66,6 +66,32 @@ enum FeatureChecks {
         let previewStore = ScreenshotStore(configuration: Configuration(), monitoring: false)
         check(previewStore.pinned.isEmpty, "Previews and tests never read pins from user defaults")
 
+        // Pins belong to their folder: Settings counts and clears only the current folder's pins.
+        var inFolder = Configuration()
+        inFolder.customFolder = folder.path
+        let scoped = ScreenshotStore(
+            configuration: inFolder, monitoring: false, pinStorage: MemoryPreferencesStorage())
+        let elsewhere = URL(fileURLWithPath: "/Volumes/Elsewhere/Screenshot old.png")
+        let gone = folder.appendingPathComponent("Screenshot gone.png")
+        func shot(_ url: URL) -> Shot {
+            Shot(url: url, date: .distantPast, modified: .distantPast, fileSize: 0)
+        }
+        scoped.setPinned([all[0], shot(gone), shot(elsewhere)], true)
+        check(scoped.folderPins == [all[0].url.path, gone.path], "Only this folder's pins are counted")
+        check(
+            PinStorage.pins(scoped.pinned, in: URL(fileURLWithPath: folder.path + "/")) == scoped.folderPins
+                && PinStorage.pins(
+                    scoped.pinned, in: folder.appendingPathComponent("sub").appendingPathComponent("..")
+                ) == scoped.folderPins,
+            "A trailing slash or .. in the folder path does not hide its pins")
+        scoped.forgetMissingPins(in: folder)
+        check(
+            scoped.pinned == [all[0].url.path, elsewhere.path],
+            "A missing file's pin is forgotten; another folder's pin is not checked or dropped")
+        scoped.unpinAllInFolder()
+        check(scoped.pinned == [elsewhere.path], "Unpin all leaves pins in other folders alone")
+        check(scoped.folderPins.isEmpty, "Unpin all clears this folder's pins")
+
         // Selection with Command and Shift.
         store.loadPreview(all)
         store.click(all[0], action: .open, modifiers: [.command])
@@ -101,6 +127,33 @@ enum FeatureChecks {
         store.endSearch()
         check(store.query.isEmpty && store.visibleShots.count == 4, "Ending a search shows the whole line")
         check(ShotSearch.words("  Menú   Card ") == ["menu", "card"], "Query words are folded and split")
+
+        // Text is read only after the first search, each screenshot once, one at a time.
+        let reader = RecognizerProbe()
+        let indexing = ScreenshotStore(
+            configuration: Configuration(), monitoring: false, textRecognizer: { reader.read($0) })
+        indexing.loadPreview(all)
+        try await Task.sleep(for: .milliseconds(50))
+        check(reader.calls == 0 && indexing.pendingTextCount == 0, "No text is read before the first search")
+        indexing.beginSearch()
+        check(indexing.pendingTextCount == all.count, "The first search queues every screenshot")
+        // Repeated searches and rescans while reading must not restart or duplicate work.
+        for _ in 0..<5 {
+            indexing.endSearch()
+            indexing.beginSearch()
+            indexing.loadPreview(all)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        for _ in 0..<300 where indexing.pendingTextCount > 0 { try await Task.sleep(for: .milliseconds(10)) }
+        check(indexing.pendingTextCount == 0, "Every screenshot is read")
+        check(reader.calls == all.count, "Each screenshot is read exactly once, despite rescans")
+        check(reader.peakConcurrency == 1, "At most one recognition runs at a time")
+        indexing.query = "probe"
+        check(indexing.visibleShots.count == all.count, "Recognized text is searchable")
+        indexing.endSearch()
+        indexing.beginSearch()
+        try await Task.sleep(for: .milliseconds(50))
+        check(reader.calls == all.count, "Searching again does not read anything twice")
 
         // Nothing to undo is a safe no-op.
         check(!store.canUndo, "Nothing to undo before trashing")
@@ -177,5 +230,26 @@ enum FeatureChecks {
             neighbors == [all[0]] && verifying.error == nil,
             "Quick Look neighbors are filtered without an error")
         return count
+    }
+}
+
+/// A stand-in text recognizer that records how often and how concurrently it is called.
+final class RecognizerProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var active = 0
+    private var total = 0
+    private var peak = 0
+    var calls: Int { lock.withLock { total } }
+    var peakConcurrency: Int { lock.withLock { peak } }
+
+    func read(_ shot: Shot) -> String? {
+        lock.withLock {
+            total += 1
+            active += 1
+            peak = max(peak, active)
+        }
+        Thread.sleep(forTimeInterval: 0.02)
+        lock.withLock { active -= 1 }
+        return "probe \(shot.url.lastPathComponent)"
     }
 }

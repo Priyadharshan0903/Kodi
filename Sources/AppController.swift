@@ -51,6 +51,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var statusItem: NSStatusItem!
     private var settingsWindow: NSWindow?
     private var subscription: AnyCancellable?
+    private var undoLayoutSubscription: AnyCancellable?
     private var hiddenWork: DispatchWorkItem?
     private var hoverWork: DispatchWorkItem?
     private var hoverDisplayID: String?
@@ -79,9 +80,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         return NSScreen.screens.first { $0.kodiID == id } ?? NSScreen.screens.first
     }
     private var lineFrame: CGRect? {
-        screen.map {
-            ClotheslineGeometry.frame(in: $0.visibleFrame, configuration: preferences.configuration)
-        }
+        screen.map { lineFrame(on: $0) }
+    }
+    private func lineFrame(on screen: NSScreen) -> CGRect {
+        ClotheslineGeometry.frame(in: screen.visibleFrame, configuration: preferences.configuration,
+                                  showingUndo: store.undoNotice != nil)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -123,6 +126,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             for: .milliseconds(80), scheduler: RunLoop.main
         )
         .sink { [weak self] _ in self?.applyConfiguration() }
+        undoLayoutSubscription = store.$undoNotice.map { $0 != nil }.removeDuplicates().dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.place()
+                self?.updatePointer()
+            }
         installKeyMonitor()
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenChanged),
@@ -306,7 +315,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         let target = revealDisplay(at: pointer)
         if target == nil { hoverSuppressed = false }
         if state.expanded, let screen {
-            let frame = ClotheslineGeometry.frame(in: screen.visibleFrame, configuration: preferences.configuration)
+            let frame = lineFrame(on: screen)
             if revealedByShortcut, frame.contains(pointer) {
                 revealedByShortcut = false
                 shortcutRevealWork?.cancel()

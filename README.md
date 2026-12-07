@@ -40,7 +40,7 @@ The desktop view draws only the clothesline, pegs, and screenshots. There is no 
 
 ## Search
 
-Press ⌃⌥F, or hover the line and click the magnifying glass, then type. Kodi reads the words in each screenshot with macOS on-device text recognition, in the background, and also matches filenames. Matching ignores case and accents, and every word you type must appear. Return opens the first match in Quick Look; Escape closes the search. Recognized text stays in memory on your Mac and is read again after a relaunch.
+Press ⌃⌥F, or hover the line and click the magnifying glass, then type. The first search starts reading the words in each screenshot with macOS on-device text recognition, one screenshot at a time in the background, newest first; until then no text is read. Kodi also matches filenames. Matching ignores case and accents, and every word you type must appear. Return opens the first match in Quick Look; Escape closes the search. Recognized text stays in memory on your Mac and is read again after a relaunch.
 
 ## Keyboard
 
@@ -75,7 +75,7 @@ Behavior includes Open at login, global keyboard shortcuts, menu-bar hover revea
 
 With multiple monitors, select **Settings → Behavior → Position & display → Display → Display under pointer**. Hover at the notch or top center of either screen to open the clothesline on that screen. To move an open line, hover at the other screen’s trigger for the usual 0.3 seconds. New installations use this mode by default. Existing installations keep their saved display choice.
 
-Library includes a folder chooser, following the macOS screenshot folder, all-image mode, sorting, a 10–500 screenshot display limit, and the number of pinned screenshots with Unpin all.
+Library includes a folder chooser, following the macOS screenshot folder, all-image mode, sorting, a 10–500 screenshot display limit, and the number of screenshots pinned in the current folder with Unpin all. Pins in other folders are kept for when you choose that folder again.
 
 Kodi follows macOS's screenshot folder, falling back to Desktop. macOS may ask for access to that folder. Screenshot detection uses macOS metadata or the English `Screenshot` / `Screen Shot` filename prefixes. For imported files without metadata or localized names, enable Include all images. Scanning is nonrecursive and ignores hidden files and directories. PNG, JPG, JPEG, HEIC, TIF, TIFF and WebP extensions are recognized; decoding depends on macOS ImageIO support.
 

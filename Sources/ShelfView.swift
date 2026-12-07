@@ -65,35 +65,43 @@ struct ShelfBody: View {
                         Button("Hide", action: actions.fold)
                     }
                 }
+                .frame(maxWidth: 380, alignment: .leading)
+                .padding(.leading, 24).padding(.top, 40)
             } else if visible.isEmpty && !emptySearch {
-                message {
-                    if store.loading {
-                        Text("Finding screenshots…")
-                    } else {
-                        Text("Your next screenshot will hang here.")
-                        Button("Choose folder…", action: actions.chooseFolder)
+                GeometryReader { geometry in
+                    message(alignment: .center) {
+                        if store.loading {
+                            Text("Finding screenshots…")
+                        } else {
+                            Text("Your next screenshot will hang here.")
+                            Button("Choose folder…", action: actions.chooseFolder)
+                        }
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, ShelfRail(sag: configuration.wireSag(for: geometry.size.width),
+                                             hasCaption: false).centerY + 8)
                 }
             }
         }
         .overlay {
             GeometryReader { geometry in
-                // Keep the center fixed, with room at either end for Undo and Jump to shot.
                 let width = geometry.size.width
                 let searchWidth = min(320, max(0, width - (width < compactShelfWidth ? 140 : 260)))
-                let sideWidth = max(0, (width - (store.searchActive ? searchWidth : 26)) / 2 - 24)
                 let footerY = geometry.size.height - 2 - searchHeight / 2
                 let rail = ShelfRail(sag: configuration.wireSag(for: width), hasCaption: emptySearch)
-                let searchY = emptySearch ? rail.top + rail.sag + 10 + searchHeight / 2 : footerY
-                ZStack(alignment: .topLeading) {
-                    notice(compact: sideWidth < 180)
-                        .frame(maxWidth: sideWidth, alignment: .leading)
-                        .position(x: 12 + sideWidth / 2, y: footerY)
-                    searchControl(width: searchWidth, matchCount: visible.count)
-                        .position(x: width / 2, y: searchY)
-                        .animation(configuration.animate && !reduceMotion ? .easeOut(duration: 0.16) : nil,
-                                   value: searchY)
-                }
+                let searchY = emptySearch ? rail.centerY + 10 + searchHeight / 2 : footerY
+                searchControl(width: searchWidth, matchCount: visible.count)
+                    .position(x: width / 2, y: searchY)
+                    .animation(configuration.animate && !reduceMotion ? .easeOut(duration: 0.16) : nil,
+                               value: searchY)
+            }
+        }
+        .padding(.bottom, store.undoNotice == nil ? 0 : ClotheslineGeometry.undoRowHeight)
+        .overlay(alignment: .bottom) {
+            if let text = store.undoNotice, store.canUndo {
+                notice(text)
+                    .padding(.horizontal, 12)
+                    .frame(height: ClotheslineGeometry.undoRowHeight)
             }
         }
         .contextMenu {
@@ -191,29 +199,24 @@ struct ShelfBody: View {
         }
     }
 
-    @ViewBuilder private func notice(compact: Bool) -> some View {
-        if let text = store.undoNotice, store.canUndo {
-            HStack(spacing: 10) {
-                if !compact {
-                    Image(systemName: "trash").foregroundStyle(.secondary)
-                    Text(text).lineLimit(1).truncationMode(.middle)
-                }
-                Button("Undo") { store.undoTrash() }
-                    .help("Put back (⌘Z after clicking the line)")
-            }
-            .font(.system(size: 12))
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(.regularMaterial, in: Capsule())
-            .help(text)
-            .transition(.opacity)
+    private func notice(_ text: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "trash").foregroundStyle(.secondary)
+            Text(text).lineLimit(1).truncationMode(.middle)
+            Button("Undo") { store.undoTrash() }
+                .fixedSize()
+                .help("Put back (⌘Z after clicking the line)")
         }
+        .font(.system(size: 12))
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(.regularMaterial, in: Capsule())
+        .help(text)
     }
 
-    private func message<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8, content: content)
+    private func message<Content: View>(alignment: HorizontalAlignment = .leading, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: alignment, spacing: 8, content: content)
             .font(.system(size: 13)).padding(12)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            .frame(maxWidth: 380, alignment: .leading).padding(.leading, 24).padding(.top, 40)
     }
 }
 
@@ -368,6 +371,7 @@ struct ShelfRail: Shape {
     let hasCaption: Bool
     // Give the caption headroom on a straight wire or a narrow display.
     var top: CGFloat { hasCaption ? max(14, 26 - 0.7 * sag) : 14 }
+    var centerY: CGFloat { top + sag }
     func drop(at fraction: CGFloat) -> CGFloat { 4 * sag * fraction * (1 - fraction) }
 
     func path(in rect: CGRect) -> Path {

@@ -297,6 +297,7 @@ final class Preferences: ObservableObject {
 
 /// Global AppKit coordinates: origin at the lower-left, including displays with negative origins.
 enum ClotheslineGeometry {
+    static let undoRowHeight: CGFloat = 40
     /// AppKit's unflipped hit test includes the top edge, even when another display sits directly above it.
     static func displayUnderPointer<Display>(
         _ pointer: CGPoint, in displays: [Display], frame: (Display) -> CGRect
@@ -304,11 +305,11 @@ enum ClotheslineGeometry {
         displays.first { NSMouseInRect(pointer, frame($0), false) }
     }
 
-    static func frame(in visibleScreen: CGRect, configuration: Configuration) -> CGRect {
+    static func frame(in visibleScreen: CGRect, configuration: Configuration, showingUndo: Bool = false) -> CGRect {
         let width =
             configuration.shelfWidth == 0
             ? visibleScreen.width : min(CGFloat(configuration.shelfWidth), visibleScreen.width)
-        let height = min(configuration.shelfHeight(for: width), visibleScreen.height)
+        let height = min(configuration.shelfHeight(for: width) + (showingUndo ? undoRowHeight : 0), visibleScreen.height)
         let gap = min(72 * configuration.verticalPosition + 4, max(0, visibleScreen.height - height))
         return CGRect(
             x: visibleScreen.midX - width / 2, y: visibleScreen.maxY - gap - height, width: width,
