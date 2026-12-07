@@ -19,6 +19,8 @@ struct ShelfActions {
     var quickLook: (Shot) -> Void = { _ in }
 }
 
+private let compactShelfWidth: CGFloat = 600
+
 /// Nothing encloses the line: only the wire, attachments, and screenshots are drawn.
 struct ShelfView: View {
     @ObservedObject var preferences: Preferences
@@ -45,11 +47,15 @@ struct ShelfBody: View {
     @ObservedObject var store: ScreenshotStore
     var actions = ShelfActions()
     @FocusState private var searchFieldFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
+    private let searchHeight: CGFloat = 28
     var body: some View {
         let visible = store.visibleShots
+        let emptySearch = visible.isEmpty && store.isFiltering && store.error == nil
         ZStack(alignment: .topLeading) {
-            ScreenshotStrip(configuration: configuration, shots: visible, handlers: handlers)
+            ScreenshotStrip(configuration: configuration, shots: visible, handlers: handlers,
+                            emptySearchMessage: emptySearch ? (store.pendingTextCount > 0 ? "Searching screenshots…" : "No matching screenshots") : nil)
             if let error = store.error {
                 message {
                     Text(error).font(.system(size: 12)).lineLimit(3)
@@ -59,16 +65,9 @@ struct ShelfBody: View {
                         Button("Hide", action: actions.fold)
                     }
                 }
-            } else if visible.isEmpty {
+            } else if visible.isEmpty && !emptySearch {
                 message {
-                    if store.isFiltering {
-                        Text("No screenshots match “\(store.query)”.")
-                        if store.pendingTextCount > 0 {
-                            Text("Still reading text in \(store.pendingTextCount) screenshots…")
-                                .foregroundStyle(.secondary)
-                        }
-                        Button("Clear search") { store.endSearch() }
-                    } else if store.loading {
+                    if store.loading {
                         Text("Finding screenshots…")
                     } else {
                         Text("Your next screenshot will hang here.")
@@ -77,13 +76,25 @@ struct ShelfBody: View {
                 }
             }
         }
-        .overlay(alignment: .bottomLeading) {
-            HStack(spacing: 8) {
-                searchControl
-                notice
+        .overlay {
+            GeometryReader { geometry in
+                // Keep the center fixed, with room at either end for Undo and Jump to shot.
+                let width = geometry.size.width
+                let searchWidth = min(320, max(0, width - (width < compactShelfWidth ? 140 : 260)))
+                let sideWidth = max(0, (width - (store.searchActive ? searchWidth : 26)) / 2 - 24)
+                let footerY = geometry.size.height - 2 - searchHeight / 2
+                let rail = ShelfRail(sag: configuration.wireSag(for: width), hasCaption: emptySearch)
+                let searchY = emptySearch ? rail.top + rail.sag + 10 + searchHeight / 2 : footerY
+                ZStack(alignment: .topLeading) {
+                    notice(compact: sideWidth < 180)
+                        .frame(maxWidth: sideWidth, alignment: .leading)
+                        .position(x: 12 + sideWidth / 2, y: footerY)
+                    searchControl(width: searchWidth, matchCount: visible.count)
+                        .position(x: width / 2, y: searchY)
+                        .animation(configuration.animate && !reduceMotion ? .easeOut(duration: 0.16) : nil,
+                                   value: searchY)
+                }
             }
-            .padding(.leading, 16).padding(.bottom, 6)
-            .animation(.easeOut(duration: 0.18), value: store.undoNotice)
         }
         .contextMenu {
             Button("Search screenshots…", action: actions.search)
@@ -132,13 +143,12 @@ struct ShelfBody: View {
             hover: { store.hover($0, inside: $1) })
     }
 
-    @ViewBuilder private var searchControl: some View {
+    @ViewBuilder private func searchControl(width: CGFloat, matchCount: Int) -> some View {
         if store.searchActive {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Search text in screenshots", text: $store.query)
                     .textFieldStyle(.plain)
-                    .frame(width: 220)
                     .focused($searchFieldFocused)
                     .task { searchFieldFocused = true }
                     .onSubmit {
@@ -146,13 +156,17 @@ struct ShelfBody: View {
                     }
                     .onExitCommand { store.endSearch() }
                     .accessibilityLabel("Search screenshots")
-                if store.pendingTextCount > 0 {
-                    ProgressView().controlSize(.small)
-                        .help("Reading text in \(store.pendingTextCount) screenshots")
-                } else if store.isFiltering {
-                    Text("\(store.visibleShots.count)").monospacedDigit().foregroundStyle(.secondary)
-                        .accessibilityLabel("\(store.visibleShots.count) matches")
+                ZStack {
+                    if store.pendingTextCount > 0 {
+                        ProgressView().controlSize(.small)
+                            .help("Reading text in \(store.pendingTextCount) screenshots")
+                    } else if store.isFiltering && matchCount > 0 {
+                        Text("\(matchCount)").monospacedDigit().foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                            .accessibilityLabel("\(matchCount) matches")
+                    }
                 }
+                .frame(width: 32)
                 Button {
                     store.endSearch()
                 } label: {
@@ -161,7 +175,8 @@ struct ShelfBody: View {
                 .buttonStyle(.plain).help("Close search").accessibilityLabel("Close search")
             }
             .font(.system(size: 12))
-            .padding(.horizontal, 10).padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .frame(width: width, height: searchHeight)
             .background(.regularMaterial, in: Capsule())
         } else if hovering && !store.shots.isEmpty {
             Button(action: actions.search) {
@@ -176,18 +191,20 @@ struct ShelfBody: View {
         }
     }
 
-    @ViewBuilder private var notice: some View {
+    @ViewBuilder private func notice(compact: Bool) -> some View {
         if let text = store.undoNotice, store.canUndo {
             HStack(spacing: 10) {
-                Image(systemName: "trash").foregroundStyle(.secondary)
-                Text(text).lineLimit(1).truncationMode(.middle)
+                if !compact {
+                    Image(systemName: "trash").foregroundStyle(.secondary)
+                    Text(text).lineLimit(1).truncationMode(.middle)
+                }
                 Button("Undo") { store.undoTrash() }
                     .help("Put back (⌘Z with the pointer on the line)")
             }
             .font(.system(size: 12))
             .padding(.horizontal, 12).padding(.vertical, 6)
-            .frame(maxWidth: 440)
             .background(.regularMaterial, in: Capsule())
+            .help(text)
             .transition(.opacity)
         }
     }
@@ -200,23 +217,63 @@ struct ShelfBody: View {
     }
 }
 
+/// Short status text follows the same parabola as the wire, with each letter tangent to it.
+private struct WireCaption: View {
+    let message: String
+    let rail: ShelfRail
+    let ink: Color
+    let animate: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    var body: some View {
+        Canvas { context, size in
+            let letters = message.map {
+                context.resolve(Text(verbatim: String($0)).font(.custom("AvenirNext-Medium", fixedSize: 14)).foregroundColor(ink))
+            }
+            let widths = letters.map { $0.measure(in: size).width }
+            let spacing: CGFloat = 1
+            let span = widths.reduce(0, +) + spacing * CGFloat(max(0, letters.count - 1))
+            var x = (size.width - span) / 2
+            for (letter, width) in zip(letters, widths) {
+                let midX = x + width / 2
+                let t = midX / max(1, size.width)
+                var glyph = context
+                glyph.translateBy(x: midX, y: rail.top + rail.drop(at: t) - 4)
+                glyph.rotate(by: .radians(atan(4 * rail.sag * (1 - 2 * t) / max(1, size.width))))
+                glyph.draw(letter, at: .zero, anchor: .bottom)
+                x += width + spacing
+            }
+        }
+        .shadow(color: ink == .white ? .black : .white, radius: 1.2, y: 0.5)
+        .opacity(appeared || !animate || reduceMotion ? 1 : 0)
+        .animation(animate && !reduceMotion ? .easeOut(duration: 0.22) : nil, value: appeared)
+        .onAppear { appeared = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(message)
+        .allowsHitTesting(false)
+    }
+}
+
 struct ScreenshotStrip: View {
     let configuration: Configuration
     let shots: [Shot]
     @State private var hasOverflow = false
     var handlers = ShotActionHandlers()
+    var emptySearchMessage: String?
     var body: some View {
         GeometryReader { geometry in
             let viewportWidth = geometry.size.width
             let sag = configuration.wireSag(for: viewportWidth)
+            let rail = ShelfRail(sag: sag, hasCaption: emptySearchMessage != nil)
             ScrollViewReader { reader in
                 ZStack(alignment: .top) {
                     if configuration.rail != .none {
                         // A thin metal wire: a light body, a brighter top edge, and a soft shadow on the wallpaper.
-                        ShelfRail(sag: sag)
+                        rail
                             .stroke(Color(white: 0.62).opacity(configuration.railOpacity), lineWidth: 1.4)
                             .overlay {
-                                ShelfRail(sag: sag)
+                                rail
                                     .stroke(Color.white.opacity(configuration.railOpacity * 0.8), lineWidth: 0.5)
                                     .offset(y: -0.5)
                             }
@@ -229,14 +286,14 @@ struct ScreenshotStrip: View {
                         LazyHStack(alignment: .top, spacing: configuration.spacing) {
                             ForEach(shots) { shot in
                                 ScreenshotCard(shot: shot, configuration: configuration, handlers: handlers)
-                                    .frame(width: configuration.slotWidth, alignment: .top)
+                                    .frame(width: configuration.slotWidth, height: configuration.cardHeight, alignment: .top)
                                     .visualEffect { content, proxy in
                                         // Use the current on-screen position, so pegs stay on the wire while scrolling.
                                         var drop: CGFloat = 0
                                         if sag > 0 {
                                             let x = proxy.frame(in: .named("screenshotStrip")).midX
                                             let t = min(1, max(0, x / max(1, viewportWidth)))
-                                            drop = 4 * sag * t * (1 - t)
+                                            drop = rail.drop(at: t)
                                         }
                                         return content.offset(y: drop)
                                     }
@@ -252,10 +309,14 @@ struct ScreenshotStrip: View {
                     .scrollIndicators(.never, axes: .horizontal)
                     .mask(edgeFade(width: viewportWidth, length: 28))
                     .coordinateSpace(name: "screenshotStrip")
+                    if let emptySearchMessage {
+                        WireCaption(message: emptySearchMessage, rail: rail,
+                                    ink: configuration.isLight ? .black : .white, animate: configuration.animate)
+                    }
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if hasOverflow {
-                        Menu("Jump to shot") {
+                        Menu {
                             if shots.count <= 25 {
                                 destinations(shots.indices, reader: reader)
                             } else {
@@ -266,7 +327,14 @@ struct ScreenshotStrip: View {
                                     }
                                 }
                             }
+                        } label: {
+                            if viewportWidth < compactShelfWidth {
+                                Label("Jump to shot", systemImage: "list.bullet").labelStyle(.iconOnly)
+                            } else {
+                                Text("Jump to shot")
+                            }
                         }
+                        .help("Jump to shot")
                         .fixedSize()
                         .padding(.trailing, 12)
                     }
@@ -297,12 +365,17 @@ private func edgeFade(width: CGFloat, length: CGFloat) -> LinearGradient {
 
 struct ShelfRail: Shape {
     let sag: CGFloat
+    let hasCaption: Bool
+    // Give the caption headroom on a straight wire or a narrow display.
+    var top: CGFloat { hasCaption ? max(14, 26 - 0.7 * sag) : 14 }
+    func drop(at fraction: CGFloat) -> CGFloat { 4 * sag * fraction * (1 - fraction) }
+
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        path.move(to: CGPoint(x: 0, y: 14))
+        path.move(to: CGPoint(x: 0, y: top))
         path.addQuadCurve(
-            to: CGPoint(x: rect.width, y: 14),
-            control: CGPoint(x: rect.midX, y: 14 + 2 * sag))
+            to: CGPoint(x: rect.width, y: top),
+            control: CGPoint(x: rect.midX, y: top + 2 * sag))
         return path
     }
 }
@@ -327,10 +400,11 @@ struct ScreenshotCard: View {
         let service = ThumbnailService.shared
         let key = service.cacheKey(for: shot, pixels: pixels)
         let current = thumbnail?.cacheKey == key ? thumbnail : nil
-        let size = configuration.imageSize(aspectRatio: current?.aspectRatio ?? service.knownAspectRatio(for: shot))
+        let ratio = current?.aspectRatio ?? service.knownAspectRatio(for: shot)
+        let size = configuration.imageSize(aspectRatio: ratio)
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                imageButton(image: current?.image, size: size)
+                imageButton(image: current?.image, size: size, showsFrame: ratio != nil || failed)
                     .overlay(alignment: .topLeading) {
                         if hovered {
                             Button(role: .destructive) {
@@ -393,11 +467,9 @@ struct ScreenshotCard: View {
             }
         }
         .frame(width: size.width + 2 * configuration.frameInset)
-        .scaleEffect(hovered && !reduceMotion ? 1.03 : 1, anchor: .top)
         .rotationEffect(
             .degrees(configuration.sway && !reduceMotion && !hovered ? (swinging ? 1 : -1) : 0), anchor: .top
         )
-        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: hovered)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: handlers.copiedID)
         .onHover { inside in
             hovered = inside
@@ -428,7 +500,7 @@ struct ScreenshotCard: View {
         }
     }
 
-    private func imageButton(image: CGImage?, size: CGSize) -> some View {
+    private func imageButton(image: CGImage?, size: CGSize, showsFrame: Bool) -> some View {
         let imageShape = RoundedRectangle(cornerRadius: max(0, radius - configuration.frameInset), style: .continuous)
         let outerShape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return Button {
@@ -479,7 +551,6 @@ struct ScreenshotCard: View {
             }
             // Keep the blur fixed as cards pass under the pointer during a swipe.
             .shadow(color: .black.opacity(configuration.shadow), radius: 11, y: 6)
-            .contentShape(Rectangle())
             .overlay {
                 if handlers.isSelected(shot) {
                     RoundedRectangle(cornerRadius: radius + 3, style: .continuous)
@@ -487,6 +558,15 @@ struct ScreenshotCard: View {
                         .padding(-3)
                 }
             }
+            // A cold thumbnail has no aspect ratio yet. Wait for its real bounds before drawing an edge.
+            .opacity(showsFrame ? 1 : 0)
+            .overlay(alignment: .top) {
+                if !showsFrame {
+                    Image(systemName: "photo").foregroundStyle(configuration.secondaryInk)
+                        .padding(.top, 6).accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
             .overlay {
                 if handlers.copiedID == shot.url {
                     Label("Copied", systemImage: "checkmark")
