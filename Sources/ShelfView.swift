@@ -89,17 +89,17 @@ struct ScreenshotStrip: View {
     @State private var hasOverflow = false
     var handlers = ShotActionHandlers()
     var body: some View {
-        let curved = configuration.rail == .curved
         GeometryReader { geometry in
             let viewportWidth = geometry.size.width
+            let sag = configuration.wireSag(for: viewportWidth)
             ScrollViewReader { reader in
                 ZStack(alignment: .top) {
                     if configuration.rail != .none {
                         // A thin metal wire: a light body, a brighter top edge, and a soft shadow on the wallpaper.
-                        ShelfRail(curved: configuration.rail == .curved)
+                        ShelfRail(sag: sag)
                             .stroke(Color(white: 0.62).opacity(configuration.railOpacity), lineWidth: 1.4)
                             .overlay {
-                                ShelfRail(curved: configuration.rail == .curved)
+                                ShelfRail(sag: sag)
                                     .stroke(Color.white.opacity(configuration.railOpacity * 0.8), lineWidth: 0.5)
                                     .offset(y: -0.5)
                             }
@@ -112,13 +112,14 @@ struct ScreenshotStrip: View {
                         LazyHStack(alignment: .top, spacing: configuration.spacing) {
                             ForEach(shots) { shot in
                                 ScreenshotCard(shot: shot, configuration: configuration, handlers: handlers)
+                                    .frame(width: configuration.slotWidth, alignment: .top)
                                     .visualEffect { content, proxy in
                                         // Use the current on-screen position, so pegs stay on the wire while scrolling.
                                         var drop: CGFloat = 0
-                                        if curved {
+                                        if sag > 0 {
                                             let x = proxy.frame(in: .named("screenshotStrip")).midX
                                             let t = min(1, max(0, x / max(1, viewportWidth)))
-                                            drop = 4 * Configuration.wireSag * t * (1 - t)
+                                            drop = 4 * sag * t * (1 - t)
                                         }
                                         return content.offset(y: drop)
                                     }
@@ -178,30 +179,14 @@ private func edgeFade(width: CGFloat, length: CGFloat) -> LinearGradient {
 }
 
 struct ShelfRail: Shape {
-    let curved: Bool
+    let sag: CGFloat
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: 0, y: 14))
-        if curved {
-            path.addQuadCurve(
-                to: CGPoint(x: rect.width, y: 14),
-                control: CGPoint(x: rect.midX, y: 14 + 2 * Configuration.wireSag))
-        } else {
-            path.addLine(to: CGPoint(x: rect.width, y: 14))
-        }
+        path.addQuadCurve(
+            to: CGPoint(x: rect.width, y: 14),
+            control: CGPoint(x: rect.midX, y: 14 + 2 * sag))
         return path
-    }
-}
-
-enum CardFit {
-    /// Wide and tall captures are fitted inside a box limited to 0.5–2.4 times the image height. The result
-    /// keeps the picture's own aspect ratio, so nothing (border, shadow, frame) extends past the image.
-    /// Without a decoded image, a placeholder box is returned.
-    static func size(ratio: Double?, imageHeight: Double) -> (width: Double, height: Double) {
-        let ratio = ratio.map { max(0.01, $0) }
-        let boxWidth = imageHeight * min(2.4, max(0.5, ratio ?? 1.48))
-        guard let ratio else { return (boxWidth, imageHeight) }
-        return (min(boxWidth, imageHeight * ratio), min(imageHeight, boxWidth / ratio))
     }
 }
 
@@ -216,15 +201,16 @@ struct ScreenshotCard: View {
     @State private var hovered = false
     @State private var swinging = false
     private var radius: Double { configuration.frame == .photo ? 0 : configuration.cornerRadius }
-    private var pixels: Int { Int(ceil(configuration.imageHeight * 2.4 * displayScale / 64)) * 64 }
+    private var pixels: Int {
+        let longestEdge = max(configuration.maximumImageWidth, configuration.imageHeight)
+        return Int(ceil(longestEdge * displayScale / 64)) * 64
+    }
 
     var body: some View {
         let service = ThumbnailService.shared
         let key = service.cacheKey(for: shot, pixels: pixels)
         let current = thumbnail?.cacheKey == key ? thumbnail : nil
-        let size = CardFit.size(
-            ratio: current?.aspectRatio ?? service.knownAspectRatio(for: shot),
-            imageHeight: configuration.imageHeight)
+        let size = configuration.imageSize(aspectRatio: current?.aspectRatio ?? service.knownAspectRatio(for: shot))
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 imageButton(image: current?.image, size: size)
@@ -261,7 +247,7 @@ struct ScreenshotCard: View {
                     .lineLimit(1).truncationMode(.middle).frame(width: size.width).padding(.top, 8)
             }
         }
-        .frame(width: size.width + (configuration.frame == .photo ? configuration.paperWidth * 2 : 0))
+        .frame(width: size.width + 2 * configuration.frameInset)
         .scaleEffect(hovered && !reduceMotion ? 1.03 : 1, anchor: .top)
         .rotationEffect(
             .degrees(configuration.sway && !reduceMotion && !hovered ? (swinging ? 1 : -1) : 0), anchor: .top
@@ -294,8 +280,10 @@ struct ScreenshotCard: View {
         }
     }
 
-    private func imageButton(image: CGImage?, size: (width: Double, height: Double)) -> some View {
-        Button {
+    private func imageButton(image: CGImage?, size: CGSize) -> some View {
+        let imageShape = RoundedRectangle(cornerRadius: max(0, radius - configuration.frameInset), style: .continuous)
+        let outerShape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return Button {
             handlers.perform(shot, configuration.clickAction.shotAction)
         } label: {
             ZStack(alignment: .top) {
@@ -304,22 +292,25 @@ struct ScreenshotCard: View {
                     Image(decorative: image, scale: 1).resizable().scaledToFit().frame(
                         maxWidth: .infinity, maxHeight: .infinity, alignment: .top
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                    .clipShape(imageShape)
                     .opacity(configuration.imageOpacity)
                 } else {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(
-                        configuration.ink.opacity(0.07))
+                    imageShape.fill(configuration.ink.opacity(0.07))
                     Image(systemName: failed ? "photo.badge.exclamationmark" : "photo")
                         .foregroundStyle(configuration.secondaryInk)
                 }
             }
             .frame(width: size.width, height: size.height)
-            .padding(configuration.frame == .photo ? configuration.paperWidth : 0)
+            .padding(configuration.frameInset)
             .background(configuration.frame == .photo ? Color.white : .clear)
+            .background {
+                if configuration.frame == .rim {
+                    outerShape.strokeBorder(Color(white: 0.25).opacity(0.48), lineWidth: configuration.frameInset)
+                }
+            }
             .overlay {
-                // A glass-like rim keeps dark and light screenshots crisp against any wallpaper.
                 if configuration.frame != .photo {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(
+                    outerShape.strokeBorder(
                         LinearGradient(
                             colors: [
                                 .white.opacity(hovered ? 0.6 : 0.36), .white.opacity(hovered ? 0.2 : 0.08),

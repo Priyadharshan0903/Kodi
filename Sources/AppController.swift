@@ -45,6 +45,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var subscription: AnyCancellable?
     private var hiddenWork: DispatchWorkItem?
     private var hoverWork: DispatchWorkItem?
+    private var hoverDisplayID: String?
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var hoverFallback: Timer?
@@ -54,8 +55,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var choosingFolder = false
     private var hoverSuppressed = false
     private var animationGeneration = 0
+    // Keep the open panel anchored until another display receives a deliberate reveal.
+    private var revealedDisplayID: String?
     private var screen: NSScreen? {
-        NSScreen.screens.first { $0.kodiID == preferences.configuration.screenID } ?? NSScreen.screens.first
+        let setting = preferences.configuration.screenID
+        let id = setting == Configuration.pointerDisplay ? revealedDisplayID : setting
+        return NSScreen.screens.first { $0.kodiID == id } ?? NSScreen.screens.first
     }
     private var lineFrame: CGRect? {
         screen.map {
@@ -243,49 +248,67 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         }
     }
 
-    private func isRevealZone(_ point: CGPoint) -> Bool {
-        guard let screen else { return false }
+    private func pointerDisplay(at point: CGPoint) -> NSScreen? {
+        ClotheslineGeometry.displayUnderPointer(point, in: NSScreen.screens) { $0.frame }
+    }
+
+    private func revealDisplay(at point: CGPoint) -> NSScreen? {
         let configuration = preferences.configuration
+        let followsPointer = configuration.screenID == Configuration.pointerDisplay
+        guard let screen = followsPointer && configuration.revealOnHover ? pointerDisplay(at: point) : screen
+        else { return nil }
         let zone = ClotheslineGeometry.menuBarZone(
             screen: screen.frame, visibleScreen: screen.visibleFrame, leftArea: screen.auxiliaryTopLeftArea,
             rightArea: screen.auxiliaryTopRightArea, widthScale: configuration.hoverWidthScale)
-        if zone.contains(point) { return true }
+        if zone.contains(point) { return screen }
         if configuration.revealOnIconHover, let button = statusItem?.button, let window = button.window {
-            return window.convertToScreen(button.convert(button.bounds, to: nil)).contains(point)
+            if window.convertToScreen(button.convert(button.bounds, to: nil)).contains(point) { return screen }
         }
-        return false
+        return nil
     }
 
     private func updatePointer() {
-        guard panel != nil, let screen, let frame = lineFrame else { return }
+        guard panel != nil else { return }
         let pointer = NSEvent.mouseLocation
-        let overMenuBar = isRevealZone(pointer)
-        if !overMenuBar { hoverSuppressed = false }
-        if state.expanded {
+        let target = revealDisplay(at: pointer)
+        if target == nil { hoverSuppressed = false }
+        if state.expanded, let screen {
+            let frame = ClotheslineGeometry.frame(in: screen.visibleFrame, configuration: preferences.configuration)
             if ClotheslineGeometry.shouldStayOpen(
                 pointer: pointer, line: frame, screen: screen.frame)
-                || overMenuBar
+                || target != nil
             {
                 hiddenWork?.cancel()
                 hiddenWork = nil
             } else {
                 scheduleHideIfNeeded()
             }
-        } else if !overMenuBar || !preferences.configuration.revealOnHover || hoverSuppressed {
-            hoverWork?.cancel()
-            hoverWork = nil
-        } else if hoverWork == nil && NSEvent.pressedMouseButtons == 0 {
-            let work = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.hoverWork = nil
-                guard self.isRevealZone(NSEvent.mouseLocation), NSEvent.pressedMouseButtons == 0,
-                    !self.hoverSuppressed, self.preferences.configuration.revealOnHover
-                else { return }
-                self.setExpanded(true)
-            }
-            hoverWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
         }
+        guard let target, !state.expanded || target.kodiID != screen?.kodiID,
+              preferences.configuration.revealOnHover, !hoverSuppressed, NSEvent.pressedMouseButtons == 0
+        else {
+            cancelHover()
+            return
+        }
+        let id = target.kodiID
+        guard hoverDisplayID != id else { return }
+        cancelHover()
+        hoverDisplayID = id
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.hoverDisplayID == id else { return }
+            self.cancelHover()
+            guard self.revealDisplay(at: NSEvent.mouseLocation)?.kodiID == id, NSEvent.pressedMouseButtons == 0,
+                  !self.hoverSuppressed, self.preferences.configuration.revealOnHover else { return }
+            self.setExpanded(true)
+        }
+        hoverWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    private func cancelHover() {
+        hoverWork?.cancel()
+        hoverWork = nil
+        hoverDisplayID = nil
     }
 
     private func applyConfiguration() {
@@ -297,11 +320,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         place()
         hiddenWork?.cancel()
         hiddenWork = nil
-        hoverWork?.cancel()
-        hoverWork = nil
+        cancelHover()
         updatePointer()
     }
     @objc private func screenChanged() {
+        cancelHover()
+        if !NSScreen.screens.contains(where: { $0.kodiID == revealedDisplayID }) {
+            revealedDisplayID = pointerDisplay(at: NSEvent.mouseLocation)?.kodiID
+        }
         place()
         updatePointer()
     }
@@ -330,8 +356,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         guard panel != nil else { return }
         hiddenWork?.cancel()
         hiddenWork = nil
-        hoverWork?.cancel()
-        hoverWork = nil
+        cancelHover()
+        if expanded, preferences.configuration.screenID == Configuration.pointerDisplay {
+            revealedDisplayID = pointerDisplay(at: NSEvent.mouseLocation)?.kodiID
+            place()
+        }
         animationGeneration += 1
         let generation = animationGeneration
         let previous = progress
@@ -383,7 +412,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         guard
             !ClotheslineGeometry.shouldStayOpen(
                 pointer: point, line: frame, screen: screen.frame),
-            !isRevealZone(point)
+            revealDisplay(at: point) == nil
         else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
@@ -397,7 +426,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             guard let display = self.screen, let line = self.lineFrame,
                 !ClotheslineGeometry.shouldStayOpen(
                     pointer: NSEvent.mouseLocation, line: line, screen: display.frame),
-                !self.isRevealZone(NSEvent.mouseLocation)
+                self.revealDisplay(at: NSEvent.mouseLocation) == nil
             else { return }
             self.setExpanded(false)
         }
@@ -450,8 +479,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         NSApplication.shared.activate(ignoringOtherApps: true)
         if picker.runModal() == .OK, let url = picker.url {
             preferences.configuration.customFolder = url.path
-            panel.reverseHorizontalScrolling = preferences.configuration.reverseHorizontalScrolling
-        store.configure(preferences.configuration)
+            store.configure(preferences.configuration)
         }
         choosingFolder = false
         updatePointer()

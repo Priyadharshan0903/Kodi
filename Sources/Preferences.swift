@@ -5,6 +5,7 @@ where RawValue == String {}
 extension SettingChoice { var id: String { rawValue } }
 
 enum FrameStyle: String, SettingChoice {
+    case rim = "Translucent rim"
     case borderless = "Borderless"
     case outline = "Fine border"
     case photo = "Photo paper"
@@ -52,7 +53,7 @@ enum AppearancePreset: String, SettingChoice {
 }
 
 struct Configuration: Codable, Equatable, Sendable {
-    var frame: FrameStyle = .borderless
+    var frame: FrameStyle = .rim
     var attachment: AttachmentStyle = .wood
     var surface: ShelfSurface = .clear
     var rail: RailStyle = .curved
@@ -68,7 +69,8 @@ struct Configuration: Codable, Equatable, Sendable {
     var sway = false
     var shelfWidth: Double = 0
     var verticalPosition: Double = 0
-    var screenID = "primary"
+    static let pointerDisplay = "pointer"
+    var screenID = Self.pointerDisplay
     var keepOnTop = true
     var autoHide = true
     var hideDelay: Double = 0.7
@@ -138,7 +140,7 @@ struct Configuration: Codable, Equatable, Sendable {
     }
 
     mutating func apply(_ preset: AppearancePreset) {
-        frame = .borderless
+        frame = .rim
         attachment = .wood
         rail = .curved
         surface = .clear
@@ -155,6 +157,7 @@ struct Configuration: Codable, Equatable, Sendable {
         switch preset {
         case .minimal: break
         case .gallery:
+            frame = .borderless
             attachment = .none
             rail = .none
             imageHeight = 154
@@ -204,12 +207,28 @@ struct Configuration: Codable, Equatable, Sendable {
         }
     }
     var attachmentHeight: Double { attachment == .none ? 6 : max(0, attachment.baseHeight * clipScale - 10) }
-    var cardHeight: Double {
-        imageHeight + (frame == .photo ? paperWidth * 2 : 0) + attachmentHeight + (showNames ? 26 : 0)
+    var frameInset: Double {
+        switch frame {
+        case .rim: return 3.5
+        case .photo: return paperWidth
+        case .borderless, .outline: return 0
+        }
     }
-    /// How far the wire sags at its centre. Pegs follow the same curve.
-    static let wireSag: Double = 56
-    var shelfHeight: Double { cardHeight + 42 + Self.wireSag }
+    /// Each peg owns one slot, including the frame. Decoding a thumbnail cannot move its neighbors.
+    var slotWidth: Double { (imageHeight * 1.44).rounded() }
+    var maximumImageWidth: Double { slotWidth - 2 * frameInset }
+    func imageSize(aspectRatio: Double?) -> CGSize {
+        guard let aspectRatio, aspectRatio.isFinite, aspectRatio > 0 else {
+            return CGSize(width: maximumImageWidth, height: imageHeight)
+        }
+        let width = min(maximumImageWidth, imageHeight * aspectRatio)
+        return CGSize(width: width, height: min(imageHeight, width / aspectRatio))
+    }
+    var cardHeight: Double {
+        imageHeight + frameInset * 2 + attachmentHeight + (showNames ? 26 : 0)
+    }
+    func wireSag(for width: Double) -> Double { rail == .curved ? min(30, width * 0.02) : 0 }
+    func shelfHeight(for width: Double) -> Double { cardHeight + 42 + wireSag(for: width) }
 }
 
 protocol PreferencesStorage: AnyObject {
@@ -275,11 +294,18 @@ final class Preferences: ObservableObject {
 
 /// Global AppKit coordinates: origin at the lower-left, including displays with negative origins.
 enum ClotheslineGeometry {
+    /// AppKit's unflipped hit test includes the top edge, even when another display sits directly above it.
+    static func displayUnderPointer<Display>(
+        _ pointer: CGPoint, in displays: [Display], frame: (Display) -> CGRect
+    ) -> Display? {
+        displays.first { NSMouseInRect(pointer, frame($0), false) }
+    }
+
     static func frame(in visibleScreen: CGRect, configuration: Configuration) -> CGRect {
         let width =
             configuration.shelfWidth == 0
             ? visibleScreen.width : min(CGFloat(configuration.shelfWidth), visibleScreen.width)
-        let height = min(CGFloat(configuration.shelfHeight), visibleScreen.height)
+        let height = min(configuration.shelfHeight(for: width), visibleScreen.height)
         let gap = min(72 * configuration.verticalPosition + 4, max(0, visibleScreen.height - height))
         return CGRect(
             x: visibleScreen.midX - width / 2, y: visibleScreen.maxY - gap - height, width: width,

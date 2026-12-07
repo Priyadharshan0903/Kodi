@@ -35,7 +35,7 @@ enum PreviewRenderer {
         store.loadPreview(fixtures)
         let state = LineState()
         state.expanded = true
-        state.fullHeight = preferences.configuration.shelfHeight
+        state.fullHeight = preferences.configuration.shelfHeight(for: 940)
         state.visibleHeight = state.fullHeight
         let shelfWindow = host(
             ShelfView(preferences: preferences, store: store, state: state)
@@ -51,7 +51,7 @@ enum PreviewRenderer {
         try capture(shelfWindow, to: output.appendingPathComponent("shelf-minimal.png"))
         try capture(settingsWindow, to: output.appendingPathComponent("settings-appearance.png"))
         preferences.configuration.apply(.classic)
-        state.fullHeight = preferences.configuration.shelfHeight
+        state.fullHeight = preferences.configuration.shelfHeight(for: 940)
         state.visibleHeight = state.fullHeight
         let classic = host(
             ShelfView(preferences: preferences, store: store, state: state)

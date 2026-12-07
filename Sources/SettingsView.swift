@@ -19,6 +19,7 @@ struct SettingsView: View {
     private let teal = Color(red: 0.09, green: 0.30, blue: 0.30)
     @State private var showFineAdjustments = false
     @State private var showPlacement = false
+    @State private var displays = NSScreen.screens
     @State private var showMotion = false
     private let sidebarWidth: CGFloat = 208
     private var configuration: Configuration { preferences.configuration }
@@ -63,6 +64,9 @@ struct SettingsView: View {
         }
         .foregroundStyle(ink).tint(teal).preferredColorScheme(.light)
         .frame(minWidth: 880, minHeight: 640)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            displays = NSScreen.screens
+        }
         .confirmationDialog("Reset appearance to Minimal?", isPresented: $confirmReset) {
             Button("Reset appearance") { preferences.configuration.apply(.minimal) }
         } message: {
@@ -183,13 +187,9 @@ struct SettingsView: View {
     private func preview(width: CGFloat) -> some View {
         // Fit all three previews, even with the largest images and widest paper frame.
         let count = max(1, min(3, store.shots.count))
-        let maximumCardWidth =
-            configuration.imageHeight * 2.4
-            + (configuration.frame == .photo ? configuration.paperWidth * 2 : 0)
-        let naturalWidth = CGFloat(count) * maximumCardWidth + CGFloat(count - 1) * configuration.spacing + 56
+        let naturalWidth = CGFloat(count) * configuration.slotWidth + CGFloat(count - 1) * configuration.spacing + 56
         let scale = min(0.72, width / max(1, naturalWidth))
-        let height =
-            configuration.cardHeight + 30 + (configuration.rail == .curved ? Configuration.wireSag : 0)
+        let height = configuration.shelfHeight(for: width / scale)
         return VStack(alignment: .leading, spacing: 8) {
             Text("Live preview").font(.system(size: 11, weight: .medium)).foregroundStyle(muted)
             Group {
@@ -264,13 +264,20 @@ struct SettingsView: View {
                     unit: "pt")
                 row("Display") {
                     Picker("Display", selection: $preferences.configuration.screenID) {
+                        Text("Display under pointer").tag(Configuration.pointerDisplay)
                         Text("Primary display").tag("primary")
-                        ForEach(NSScreen.screens, id: \.kodiID) { screen in
+                        ForEach(displays, id: \.kodiID) { screen in
                             Text(screen.localizedName).tag(screen.kodiID)
+                        }
+                        if configuration.screenID != Configuration.pointerDisplay, configuration.screenID != "primary",
+                           !displays.contains(where: { $0.kodiID == configuration.screenID }) {
+                            Text("Disconnected display").tag(configuration.screenID)
                         }
                     }.labelsHidden().frame(maxWidth: .infinity)
                 }
-                helpText("Disconnected displays fall back to the primary display.")
+                helpText(configuration.screenID == Configuration.pointerDisplay
+                    ? "Hover at the top center of either display to open the clothesline there."
+                    : "Disconnected displays fall back to the primary display.")
             }
             detailGroup("Motion", expanded: $showMotion) {
                 toggle("Animate dropping & retracting", isOn: $preferences.configuration.animate)

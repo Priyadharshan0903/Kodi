@@ -1,6 +1,6 @@
 # Design and architecture
 
-Kodi presents screenshots as a clothesline over the desktop wallpaper. The default appearance uses a thin curved wire, wooden pegs, and borderless images. Alternative frames, attachments, and motion settings let users change the presentation without changing their files.
+Kodi presents screenshots as a clothesline over the desktop wallpaper. The default appearance uses a shallow curved wire, evenly spaced wooden pegs, and a translucent rim around each image. Alternative frames, attachments, and motion settings let users change the presentation without changing their files.
 
 The interface is built with SwiftUI and AppKit. A separate Settings window contains Appearance, Behavior, and Library sections. The desktop presentation remains transparent; controls are available through the basket menu and screenshot context menus.
 
@@ -14,7 +14,7 @@ The content keeps a fixed full-height layout inside a vertically expanding viewp
 
 ## Images and attachments
 
-Image proportions are preserved, with transparent unused space unless a paper frame is selected. The wire reaches the edges of the line window. Each attachment's vertical position follows the wire at the image's current viewport position, including after horizontal scrolling.
+Each peg has a fixed-width slot for the selected image height. Portraits and panoramas fit beneath the center of the peg at their original proportions. The frame hugs the image inside that slot. The wire reaches the edges of the line window. Each attachment's vertical position follows the wire at the image's current viewport position, including after horizontal scrolling.
 
 The wooden peg is drawn in `Sources/WoodenPeg.swift`. Small metal tabs, outlined binder clips, and no attachment are also available. Settings keeps a scaled three-image preview above the scrolling controls.
 

@@ -32,21 +32,23 @@ Builds for the current Mac's architecture with a macOS 14 deployment target. Lau
 - Hover a screenshot and click the × button to move it to Trash. Right-click for Open, Show in Finder, Copy image, Copy file, and Move to Trash.
 - Opening Settings tucks the line away. Its Show/Hide clothesline button lets you reveal or hide the live line, and normal automatic hiding still applies. You can also show/hide the line from the Kodi menu. Right-clicking an empty part of the line also offers Settings and Hide.
 
-The desktop view draws only the clothesline, pegs, and screenshots. There is no enclosing panel, title bar, footer, or edge tab. The default is a full-display curved wire, original wooden pegs, borderless images, and a transparent background. Files stay in their source folder. Move to Trash uses macOS Trash and leaves recovery to Finder.
+The desktop view draws only the clothesline, pegs, and screenshots. There is no enclosing panel, title bar, footer, or edge tab. The default is a full-display curved wire, evenly spaced wooden pegs, a slim translucent rim around each screenshot, and a transparent background. Files stay in their source folder. Move to Trash uses macOS Trash and leaves recovery to Finder.
 
 ## Customize
 
 Appearance has three starting looks and individual controls:
 
-- **Minimal:** original wooden pegs, curved line, borderless images, no continuous sway.
+- **Minimal:** original wooden pegs, curved line, translucent rims, no continuous sway.
 - **Gallery:** larger borderless images without attachments or a line, with filenames.
 - **Original:** the original hand-drawn wooden peg, white photo paper, curved line, and gentle sway.
 
 Settings keeps a scaled live preview above the scrolling controls, uses a fixed-width navigation sidebar, and aligns compact control rows. The wire and scrolling images extend to the edges of the line window. Binder clips have a light outline and highlighted metal arms for contrast against dark screenshots.
 
-Controls include image height, spacing, corner radius, paper border, attachment style and size, opacity, shadow, filenames, and line style/opacity. Every look floats directly on the desktop. Appearance presets preserve folder and reveal behavior preferences.
+Choose Borderless, Fine border, or Photo paper in the Frame menu for a different edge. Controls include image height, spacing, corner radius, paper border, attachment style and size, opacity, shadow, filenames, and line style/opacity. Every look floats directly on the desktop. Appearance presets preserve folder and reveal behavior preferences.
 
 Behavior includes menu-bar hover reveal, automatic hiding and delay, start tucked away, keep above windows, full-display or custom centered width, space below the menu bar, display selection, drop/retract animation, and sway. macOS Reduce Motion overrides animations. The line starts hidden. Click the Kodi icon for manual controls. Disable automatic hiding to leave it on screen.
+
+With multiple monitors, select **Settings → Behavior → Position & display → Display → Display under pointer**. Hover at the notch or top center of either screen to open the clothesline on that screen. To move an open line, hover at the other screen’s trigger for the usual 0.3 seconds. New installations use this mode by default. Existing installations keep their saved display choice.
 
 Library includes a folder chooser, following the macOS screenshot folder, all-image mode, sorting, and a 10–500 screenshot display limit.
 

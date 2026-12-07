@@ -38,7 +38,7 @@ import UniformTypeIdentifiers
             check(configuration.attachment == .none && configuration.showNames, "Gallery preset")
             configuration.apply(.minimal)
             check(
-                configuration.frame == .borderless && configuration.attachment == .wood
+                configuration.frame == .rim && configuration.attachment == .wood
                     && configuration.surface == .clear && configuration.rail == .curved
                     && !configuration.sway, "Minimal preset")
             configuration.imageHeight = .nan
@@ -113,6 +113,19 @@ import UniformTypeIdentifiers
                         pointer: CGPoint(x: screen.maxX + 10, y: line.midY), line: line, screen: screen), "Adjacent display does not keep line open")
             }
             let notched = CGRect(x: -1440, y: 100, width: 1440, height: 900)
+            let builtIn = CGRect(x: 0, y: 0, width: 1440, height: 900)
+            let above = CGRect(x: 0, y: 900, width: 1920, height: 1080)
+            let displays = [above, notched, builtIn]
+            func target(_ point: CGPoint) -> CGRect? {
+                ClotheslineGeometry.displayUnderPointer(point, in: displays) { $0 }
+            }
+            check(target(CGPoint(x: -720, y: 998)) == notched, "Pointer selects the external display at a negative origin")
+            check(target(CGPoint(x: 720, y: 900)) == builtIn, "The shared top edge belongs to the lower display")
+            check(target(CGPoint(x: 960, y: 1980)) == above, "The upper display can reveal at its top edge")
+            check(target(CGPoint(x: -2000, y: 500)) == nil, "A gap in the display arrangement has no target")
+            check(Configuration().screenID == Configuration.pointerDisplay, "New installs reveal on the hovered display")
+            let pinned = try JSONDecoder().decode(Configuration.self, from: Data(#"{"screenID":"primary"}"#.utf8))
+            check(pinned.screenID == "primary", "Saved primary-display choice remains pinned")
             let left = CGRect(x: -1440, y: 968, width: 637, height: 32)
             let right = CGRect(x: -643, y: 968, width: 643, height: 32)
             for scale in [0.5, 1, 2] {
@@ -206,7 +219,7 @@ import UniformTypeIdentifiers
             let key = service.cacheKey(for: original, pixels: 40)
             check(thumbnail != nil && service.cachedThumbnail(forKey: key) === thumbnail,
                   "A returning card can display its cached pixels synchronously")
-            let revisit = CardFit.size(ratio: service.knownAspectRatio(for: original), imageHeight: 104)
+            let revisit = Configuration().imageSize(aspectRatio: service.knownAspectRatio(for: original))
             check(revisit.width == 130 && revisit.height == 104,
                   "A returning card reserves its decoded width before its image appears")
             check(service.cachedThumbnail(forKey: service.cacheKey(for: original, pixels: 80)) == nil,

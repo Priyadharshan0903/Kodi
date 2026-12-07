@@ -50,7 +50,7 @@ enum RegressionChecks {
             preferences.configuration.customFolder == "/example/screenshots",
             "Partial preferences preserve the folder")
         check(
-            preferences.configuration.frame == .borderless && preferences.configuration.imageHeight == 104,
+            preferences.configuration.frame == .rim && preferences.configuration.imageHeight == 104,
             "Invalid fields recover independently")
         check(preferences.configuration.hideDelay == 1.4, "Valid fields survive an unknown enum value")
         preferences.configuration.imageHeight = .infinity
@@ -72,10 +72,18 @@ enum RegressionChecks {
                 Preferences(defaults: upgrade).configuration.cornerRadius == 4,
                 "A later explicit 4 pt choice is respected once the upgrade has run")
         }
-        for ratio in [0.1, 0.4, 0.5, 1.0, 1.48, 2.4, 3.4, 8.0] {
-            let fit = CardFit.size(ratio: ratio, imageHeight: 100)
-            check(abs(fit.width / fit.height - ratio) < 1e-9, "Card keeps the image aspect ratio (\(ratio))")
-            check(fit.width <= 240 + 1e-9 && fit.height <= 100 + 1e-9, "Card stays inside its box (\(ratio))")
+        var layout = Configuration()
+        let borderless = try JSONDecoder().decode(Configuration.self, from: Data(#"{"frame":"Borderless"}"#.utf8))
+        check(borderless.frame == .borderless && borderless.frameInset == 0, "Saved borderless style survives upgrade")
+        check(layout.wireSag(for: 1440) == 28.8 && layout.wireSag(for: 3200) == 30, "Curve scales up to its cap")
+        for frame in FrameStyle.allCases {
+            layout.frame = frame
+            for ratio in [0.001, 0.4, 1.0, 1.48, 2.4, 8.0] {
+                let fit = layout.imageSize(aspectRatio: ratio)
+                check(abs(fit.width / fit.height - ratio) < 1e-9, "Card keeps the image aspect ratio (\(ratio))")
+                check(layout.slotWidth == 150 && fit.width + 2 * layout.frameInset <= layout.slotWidth
+                      && fit.height <= layout.imageHeight, "Framed image fits the same peg slot (\(frame))")
+            }
         }
         check(Configuration().clickAction == .open, "Clicking still opens a screenshot by default")
         let copying = try JSONDecoder().decode(
@@ -89,9 +97,9 @@ enum RegressionChecks {
         check(
             ClickAction.allCases.map(\.shotAction) == [.open, .copyImage, .copyFile],
             "Click actions map to store actions")
-        let placeholder = CardFit.size(ratio: nil, imageHeight: 100)
+        let placeholder = Configuration().imageSize(aspectRatio: nil)
         check(
-            placeholder.width == 148 && placeholder.height == 100, "Loading placeholder keeps the default box"
+            placeholder.width == 143 && placeholder.height == 104, "Loading placeholder fits the default rim"
         )
         let empty = try JSONDecoder().decode(Configuration.self, from: Data("{}".utf8))
         check(empty == Configuration(), "New configuration fields can be absent from older preferences")
