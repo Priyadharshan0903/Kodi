@@ -42,7 +42,7 @@
         data-ui
         data-preset="minimal"
         data-clip="peg"
-        data-frame="borderless"
+        data-frame="rim"
       >
         <header class="menubar">
           <a class="wordmark" href="#demo"
@@ -90,7 +90,7 @@
             preserveAspectRatio="none"
             aria-hidden="true"
           >
-            <path d="M0 14 Q500 126 1000 14" />
+            <path d="M0 14 Q500 54 1000 14" />
           </svg>
           <div id="line-items" class="line-items"></div>
           <select id="browse-line" hidden aria-label="Jump to shot">
@@ -99,24 +99,13 @@
           <p id="empty-line" hidden>Your next screenshot will hang here.</p>
         </div>
         <div class="intro">
-          <button
-            type="button"
-            class="customize-line"
-            aria-controls="desktop-appearance"
-            aria-expanded="false"
-          >
-            Customize line
-          </button>
-          <h1 id="hero-title">Hang on to<br />that shot.</h1>
-          <p>
-            A clothesline for your screenshots. Hover over Clothesline at the
-            top center to bring them back into reach.
-          </p>
+          <h1 id="hero-title">Your screenshots,<br />on a line.</h1>
+          <p>Kodi hangs recent screenshots above your Mac desktop. Pick a shot from the line to try it here.</p>
           <div class="hero-actions">
             <button type="button" data-import>
-              Open images <span aria-hidden="true">＋</span></button
+              Add your images <span aria-hidden="true">＋</span></button
             ><a href="#install"
-              >Get Kodi for Mac <span aria-hidden="true">↗</span></a
+              >Download for Mac <span aria-hidden="true">↓</span></a
             >
           </div>
         </div>
@@ -225,6 +214,7 @@
                 <label
                   >Frame
                   <select id="frame">
+                    <option value="rim">Translucent rim</option>
                     <option value="borderless">Borderless</option>
                     <option value="border">Fine border</option>
                     <option value="paper">Photo paper</option>
@@ -347,7 +337,7 @@
           </div>
         </section>
         <div class="dock-area" id="desk-actions">
-          <p class="dock-label" id="capture-help">Capture the Kodi desktop</p>
+          <p class="dock-label" id="capture-help">Capture this desktop</p>
           <div class="dock" role="group" aria-label="Take a screenshot">
             <button type="button" data-mode="screen">
               <span class="glyph monitor" aria-hidden="true"></span
@@ -372,9 +362,7 @@
           <button type="button" id="cancel-window" hidden>
             Cancel window capture
           </button>
-          <p id="status" role="status">
-            Choose the whole desktop, one window, or a region.
-          </p>
+          <p id="status" role="status"></p>
         </div>
         <div class="desk-foot">
           <button
@@ -383,7 +371,7 @@
             aria-controls="line"
             aria-expanded="false"
           >
-            Show line ↑</button
+            Show line ↓</button
           ><span id="line-count">3 images</span
           ><button id="undo" hidden type="button">Undo remove</button
           ><button
@@ -404,8 +392,8 @@
       </section>
       <noscript
         ><p class="content">
-          Enable JavaScript to use Kodi in your browser. The Mac build
-          instructions are below.
+          Enable JavaScript to use Kodi in your browser. The Mac download
+          and installation instructions are below.
         </p></noscript
       >
       <section class="guide content" id="guide">
@@ -442,24 +430,35 @@
       <section id="install" class="install">
         <div class="content build-layout">
           <div>
-            <h2>On your Mac.</h2>
+            <h2>Get Kodi for Mac.</h2>
             <p>
-              Build Kodi with the Xcode command line tools and Swift 6 on macOS
-              14 or later.
+              Pilot release 0.5.0 for Apple silicon and Intel Macs running macOS 14 or later.
             </p>
-            <a href="https://github.com/Priyadharshan0903/Kodi#run"
-              >Read the build instructions ↗</a
-            >
+            <a class="download-dmg" href="https://github.com/Priyadharshan0903/Kodi/releases/download/v0.5.0-pilot.1/Kodi.dmg">Download Kodi.dmg ↓</a>
           </div>
-          <div class="terminal">
-            <div class="titlebar">
-              <span>Terminal</span
-              ><button id="copy-commands" type="button">Copy commands</button>
-            </div>
-            <pre><code id="commands">git clone https://github.com/Priyadharshan0903/Kodi.git
+          <div class="install-steps">
+            <h3>Open Kodi for the first time</h3>
+            <p>This pilot uses an ad-hoc signature. Apple hasn’t verified the developer or notarized the app.</p>
+            <ol>
+              <li>Open <strong>Kodi.dmg</strong>. Drag <strong>Kodi</strong> into <strong>Applications</strong>, then open Kodi from that folder.</li>
+              <li>If macOS says it can’t verify Kodi, dismiss the alert. Open <strong>System Settings → Privacy &amp; Security</strong> and scroll to <strong>Security</strong>.</li>
+              <li>Find the message about Kodi and click <strong>Open Anyway</strong>. Authenticate if prompted and confirm that you want to open Kodi. Look for Kodi in the menu bar.</li>
+            </ol>
+            <p>The button appears after a blocked launch and is available for about an hour. Only approve the copy you downloaded here. <a href="https://support.apple.com/guide/mac-help/mh40616/mac">Apple’s first-open guide ↗</a></p>
+            <details>
+              <summary>Build from source</summary>
+              <p>With Swift 6 and the Xcode command line tools installed, run these commands in Terminal.</p>
+              <div class="terminal">
+                <div class="titlebar">
+                  <span>Terminal</span>
+                  <button id="copy-commands" type="button">Copy commands</button>
+                </div>
+                <pre><code id="commands">git clone https://github.com/Priyadharshan0903/Kodi.git
 cd Kodi
 ./build.sh</code></pre>
-            <p id="copy-status" role="status"></p>
+                <p id="copy-status" role="status"></p>
+              </div>
+            </details>
           </div>
         </div>
       </section>

@@ -233,9 +233,10 @@ test("drag to basket or remove, then undo without losing the basket copy", (t) =
 
 test("menu, clothesline reveal, presets, custom attachment and build commands", async (t) => {
   const { w, $, event } = setup(t);
+  assert.equal($("#line").inert, false);
+  $("#handle").click();
   assert.equal($("#line").inert, true);
   $("#handle").click();
-  assert.equal($("#line").inert, false);
   event("#demo", "keydown", { key: "Escape" });
   assert.equal($("#line").inert, true);
   $(".menubar").getBoundingClientRect = () => ({ left: 0, width: 1200 });
@@ -449,7 +450,7 @@ test("desktop Appearance edits the live line in place with progressive disclosur
   const panel = $("#desktop-appearance");
   const ids = Array.from(d.querySelectorAll("[id]"), (el) => el.id);
   assert.equal(new Set(ids).size, ids.length);
-  const gear = $(".customize-line");
+  const gear = $('.menubar [aria-controls="desktop-appearance"]');
   assert.equal($("#demo").contains($("#presets")), true);
   assert.equal($("#customize").open, false);
   gear.click();

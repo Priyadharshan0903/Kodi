@@ -109,12 +109,7 @@
       caption = document.createElement("figcaption");
     figure.className = "line-item";
     figure.dataset.id = id;
-    // The Mac card fits within a box 2.4 image heights wide.
-    figure.style.setProperty("--width-factor", Math.min(2.4, width / height));
-    figure.style.setProperty(
-      "--height-factor",
-      Math.min(1, (2.4 * height) / width),
-    );
+    figure.style.setProperty("--aspect", width / height);
     clip.className = "clip";
     clip.setAttribute("aria-hidden", "true");
     open.className = "shot";

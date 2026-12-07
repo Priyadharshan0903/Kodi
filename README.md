@@ -4,7 +4,7 @@ A native macOS screenshot clothesline. Rest the pointer at the camera notch, or 
 
 ## Website
 
-The product landing page lives in `website/`, with a browser edition for capturing its own desktop, opening local images, and collecting them on the clothesline. It also includes appearance controls and source-build instructions. Preview it locally and configure GitHub Pages using [the website guide](docs/website.md). The `Deploy website` workflow validates pull requests and publishes website changes from `master` once Pages is enabled.
+The product landing page lives in `website/`, with a browser edition for capturing its own desktop, opening local images, and collecting them on the clothesline. It also includes appearance controls, the [Mac pilot download and first-open instructions](https://priyadharshan0903.github.io/Kodi/#install), and a source-build option. Preview it locally and configure GitHub Pages using [the website guide](docs/website.md). The `Deploy website` workflow validates pull requests and publishes website changes from `master` once Pages is enabled.
 
 Agents can find the browser demo, Mac app documentation, and build instructions in [llms.txt](https://priyadharshan0903.github.io/Kodi/llms.txt).
 
@@ -16,11 +16,12 @@ Requires macOS 14 or later and the Xcode command line tools. No dependencies, se
 ./build.sh                # compile, ad-hoc sign, and open Kodi.app
 ./build.sh --no-open      # compile without launching
 ./build.sh --package-only # build a signed copy in .build without replacing the installed app
+./build.sh --dmg          # package the universal pilot installer at .build/Kodi.dmg
 ./test.sh                # executable core checks
 ./test.sh --packaging    # also verify clean packaging and failed-build preservation
 ```
 
-Builds for the current Mac's architecture with a macOS 14 deployment target. Launching a new build asks older `local.kodi` instances to quit. Finder, the menu bar, and Settings use the hanging-photo icon.
+Regular builds target the current Mac’s architecture with a macOS 14 deployment target. Launching a new build asks older `local.kodi` instances to quit. Finder, the menu bar, and Settings use the hanging-photo icon.
 
 ## Use the clothesline
 

@@ -164,7 +164,7 @@ test("first-screen clothesline centers fitting groups and keeps overflowing shot
             const clip = card.querySelector(".clip").getBoundingClientRect();
             const t = (clip.left + clip.width / 2 - rail.left) / rail.width;
             const wireY =
-              rail.top + (rail.height * (14 + 4 * 56 * t * (1 - t))) / 80;
+              rail.top + (rail.height * (14 + 4 * Math.min(30, rail.width * 0.02) * t * (1 - t))) / 80;
             return (
               Math.abs(
                 img.clientHeight -

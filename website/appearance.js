@@ -5,7 +5,7 @@
     line = $("line-items");
   // Keep these values in step with Configuration.apply in Sources/Preferences.swift.
   const minimal = {
-    frame: "borderless",
+    frame: "rim",
     clip: "peg",
     rail: "curved",
     height: 104,
@@ -23,6 +23,7 @@
     minimal,
     gallery: {
       ...minimal,
+      frame: "borderless",
       clip: "none",
       rail: "none",
       height: 154,
@@ -84,9 +85,11 @@
     { passive: false },
   );
   let state = { ...minimal };
-  function layout(container, scale) {
+  function layout(container) {
     const width = container.clientWidth;
     if (!width) return;
+    const sag = state.rail === "curved" ? Math.min(30, width * 0.02) : 0;
+    desk.querySelector(".rope path").setAttribute("d", `M0 14 Q500 ${14 + 2 * sag} 1000 14`);
     const positions = Array.from(container.children, (card) => {
       const t = Math.min(
         1,
@@ -96,7 +99,7 @@
             width,
         ),
       );
-      return state.rail === "curved" ? 4 * 56 * scale * t * (1 - t) : 0;
+      return 4 * sag * t * (1 - t);
     });
     Array.from(container.children).forEach((card, i) =>
       card.style.setProperty("--drop", positions[i] + "px"),
@@ -110,7 +113,7 @@
       const overflow = line.scrollWidth - line.clientWidth;
       browse.hidden = overflow <= 1;
 
-      layout(line, 1);
+      layout(line);
     });
   }
   line.addEventListener("scroll", scheduleLayout, { passive: true });
@@ -145,12 +148,6 @@
         : state[key];
       desk.style.setProperty("--" + key, value);
     }
-    desk
-      .querySelector(".rope path")
-      .setAttribute(
-        "d",
-        state.rail === "straight" ? "M0 14 H1000" : "M0 14 Q500 126 1000 14",
-      );
     for (const { key, input, label, output } of fields) {
       if (input.type === "checkbox") input.checked = state[key];
       else input.value = state[key];

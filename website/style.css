@@ -90,10 +90,11 @@ img {
 .desk {
   position: relative;
   isolation: isolate;
-  min-height: 690px;
-  height: 100svh;
-  max-height: 1200px;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: var(--bar) auto 1fr auto auto;
+  align-items: center;
+  min-height: min(100svh, 1200px);
   color: #f5f5eb;
   background: #112c33;
   --bar: 46px;
@@ -110,6 +111,7 @@ img {
     #112c33;
 }
 .menubar {
+  grid-column: 1 / -1;
   height: var(--bar);
   position: relative;
   z-index: 6;
@@ -191,22 +193,10 @@ img {
   background: #304344;
 }
 .intro {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  transform: translate(-50%, -50%);
-  width: 46%;
+  grid-area: 3 / 2;
   text-align: center;
+  padding: clamp(24px, 3vh, 45px) 4px;
   z-index: 1;
-}
-.customize-line {
-  color: #fff3da;
-  background: #173637d9;
-  border: 1px solid #afc6ba99;
-  border-radius: 20px;
-  font-size: 13px;
-  padding: 6px 14px;
-  margin-bottom: 16px;
 }
 #customize {
   font-size: 14px;
@@ -235,16 +225,16 @@ img {
   margin-right: auto;
 }
 .intro h1 {
-  font-size: clamp(62px, 7.1vw, 126px);
+  font-size: clamp(40px, 5.1vw, 90px);
   font-weight: 510;
-  letter-spacing: -0.079em;
-  line-height: 0.91;
+  letter-spacing: -0.065em;
+  line-height: 0.99;
   text-wrap: balance;
 }
 .intro p {
   font-size: clamp(15px, 1.32vw, 20px);
-  max-width: 33ch;
-  margin: 24px auto 0;
+  max-width: 37ch;
+  margin: 16px auto 0;
   color: #e2e9e3;
   line-height: 1.45;
   letter-spacing: -0.02em;
@@ -272,7 +262,7 @@ img {
   margin-left: 5px;
 }
 .window {
-  position: absolute;
+  position: relative;
   width: clamp(210px, 22vw, 360px);
   overflow: hidden;
   border-radius: 12px;
@@ -320,9 +310,9 @@ img {
   background: #93af8c;
 }
 .preview {
-  left: clamp(16px, 3vw, 65px);
-  top: 36%;
-  transform: rotate(-3deg);
+  grid-area: 3 / 1;
+  justify-self: end;
+  transform: rotate(-2deg);
 }
 .preview-zoom {
   display: block;
@@ -371,8 +361,8 @@ img {
   background: #cfdacb;
 }
 .basket {
-  right: clamp(16px, 3vw, 65px);
-  top: 40%;
+  grid-area: 3 / 3;
+  justify-self: start;
   transform: rotate(2deg);
   width: clamp(190px, 20vw, 310px);
 }
@@ -419,10 +409,8 @@ img {
   outline-offset: -6px;
 }
 .line {
-  position: absolute;
-  top: var(--bar);
-  left: 0;
-  right: 0;
+  position: relative;
+  grid-area: 2 / 1 / 3 / -1;
   z-index: 5;
   visibility: hidden;
   transform: translateY(-115%);
@@ -439,6 +427,7 @@ img {
   --u: 1px;
   --attachment-height: max(0px, calc((55 * var(--clip-scale) - 10) * var(--u)));
   --paper-inset: 0px;
+  --slot: calc(var(--height) * 1.44 * var(--u));
   --corners: calc(var(--radius) * var(--u));
 }
 #demo[data-clip="tab"] {
@@ -450,6 +439,9 @@ img {
 #demo[data-clip="none"] {
   --attachment-height: calc(6 * var(--u));
 }
+#demo[data-frame="rim"] {
+  --paper-inset: calc(3.5 * var(--u));
+}
 #demo[data-frame="paper"] {
   --paper-inset: calc(var(--paper-width) * var(--u));
   --corners: 0px;
@@ -459,7 +451,7 @@ img {
   top: 0;
   left: 0;
   width: 100%;
-  height: calc(80 * var(--u));
+  height: 80px;
   pointer-events: none;
 }
 .rope path {
@@ -485,7 +477,7 @@ img {
   justify-content: flex-start;
   gap: calc(var(--spacing) * var(--u));
   overflow-x: auto;
-  padding: calc(12 * var(--u)) calc(28 * var(--u)) calc(20 * var(--u));
+  padding: 12px calc(22 * var(--u)) calc(16 * var(--u));
   scrollbar-width: thin;
   pointer-events: auto;
 }
@@ -497,15 +489,15 @@ img {
   position: relative;
   flex: none;
   margin-top: var(--drop, 0px);
-  width: calc(
-    var(--height) * var(--width-factor) * var(--u) + 2 * var(--paper-inset)
-  );
+  width: var(--slot);
+  --print-width: min(var(--slot), calc(var(--aspect) * var(--height) * var(--u) + 2 * var(--paper-inset)));
   padding-top: var(--attachment-height);
   transform-origin: 50% 0;
 }
 .shot {
   position: relative;
-  width: 100%;
+  width: var(--print-width);
+  margin-inline: auto;
   display: block;
   cursor: grab;
   padding: var(--paper-inset);
@@ -516,10 +508,14 @@ img {
 }
 .shot img {
   width: 100%;
-  height: calc(var(--height) * var(--height-factor) * var(--u));
+  height: auto;
+  aspect-ratio: var(--aspect);
   object-fit: contain;
   border-radius: inherit;
   opacity: var(--opacity);
+}
+[data-frame="rim"] .shot {
+  background: rgb(246 249 248 / 0.45);
 }
 [data-frame="paper"] .shot {
   background: #fff;
@@ -576,7 +572,7 @@ img {
 .remove {
   position: absolute;
   top: calc(var(--attachment-height) + 2px);
-  left: 2px;
+  left: calc((100% - var(--print-width)) / 2 + 2px);
   width: 25px;
   height: 25px;
   border-radius: 50%;
@@ -591,6 +587,8 @@ img {
 }
 .line-item figcaption {
   display: none;
+  font-family: "Avenir Next", Geist, sans-serif;
+  font-weight: 500;
   font-size: 11px;
   color: white;
   text-align: center;
@@ -629,10 +627,11 @@ img {
   text-align: center;
 }
 .dock-area {
-  position: absolute;
-  bottom: 7%;
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
+  grid-column: 1 / -1;
+  justify-self: center;
+  grid-row: 4;
+  margin-top: 12px;
   text-align: center;
   width: min(96%, 600px);
   z-index: 3;
@@ -666,7 +665,7 @@ img {
 .dock button:focus-visible {
   background: #3d5352;
 }
-.dock button[data-mode="selection"] {
+.dock button[data-mode="screen"] {
   background: #e4bf8c;
   color: #302c23;
 }
@@ -719,9 +718,9 @@ img {
   display: flex;
   align-items: center;
   gap: 13px;
-  position: absolute;
-  bottom: 14px;
-  inset-inline: 2.2vw;
+  grid-column: 1 / -1;
+  grid-row: 5;
+  margin: 4px 2.2vw 12px;
   font-size: 12px;
   color: #e0e6de;
 }
@@ -900,9 +899,24 @@ img {
 .install p {
   color: #d5e0d4;
 }
-.install a {
+.download-dmg {
   display: inline-block;
   margin-top: 18px;
+  padding: 12px 20px;
+  border-radius: 24px;
+  background: var(--brass);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.download-dmg:hover { text-decoration: underline; }
+.install-steps h3 { margin: 0; font-size: 22px; }
+.install-steps ol { padding-left: 1.35em; }
+.install-steps li { padding: 4px 0 4px 4px; }
+.install-steps details { margin-top: 22px; }
+.install-steps summary { cursor: pointer; }
+.install-steps .terminal {
+  margin-top: 12px;
 }
 .terminal {
   min-width: 0;
@@ -1007,27 +1021,9 @@ dialog header button {
   padding: 9px 15px;
 }
 @media (max-width: 950px) {
-  .desk {
-    min-height: 700px;
-  }
-  .intro {
-    width: 49%;
-    top: 41%;
-  }
-  .intro h1 {
-    font-size: clamp(56px, 8vw, 75px);
-  }
   .preview,
   .basket {
-    width: 21vw;
-    min-width: 150px;
-    top: 49%;
-  }
-  .preview {
-    left: 2%;
-  }
-  .basket {
-    right: 2%;
+    width: 89%;
   }
   .basket-body {
     padding: 8px;
@@ -1045,14 +1041,14 @@ dialog header button {
   .hero-actions {
     gap: 12px;
   }
-  .dock-area {
-    bottom: 9%;
-  }
 }
 @media (max-width: 700px) {
   .desk {
-    min-height: 760px;
-    height: 100svh;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: var(--bar) auto 1fr auto auto auto;
+  }
+  #demo {
+    --u: 0.68px;
     --bar: 46px;
   }
   .menubar {
@@ -1076,39 +1072,34 @@ dialog header button {
     padding: 0 8px;
   }
   .intro {
-    top: calc(var(--bar) + 33px);
-    width: 94%;
-    transform: translateX(-50%);
+    grid-area: 3 / 1 / 4 / -1;
+    padding: 20px 14px;
   }
   .intro h1 {
-    font-size: clamp(54px, 12vw, 75px);
+    font-size: clamp(40px, 9.6vw, 60px);
   }
   .intro p {
     font-size: 14px;
-    margin-top: 14px;
-    max-width: 34ch;
+    margin-top: 12px;
+    max-width: 35ch;
   }
   .hero-actions {
-    margin-top: 15px;
+    margin-top: 14px;
   }
   .hero-actions button {
-    padding: 10px 15px;
+    padding: 9px 14px;
   }
   .hero-actions a {
     font-size: 13px;
   }
   .preview,
   .basket {
-    top: calc(50% - 15px);
-    width: 42%;
+    grid-row: 4;
+    width: min(88%, 225px);
     min-width: 0;
   }
-  .preview {
-    left: 5%;
-  }
-  .basket {
-    right: 5%;
-  }
+  .preview { grid-column: 1; margin-right: 4%; }
+  .basket { grid-column: 2; margin-left: 4%; }
   .basket-body {
     padding: 8px;
   }
@@ -1144,7 +1135,8 @@ dialog header button {
     padding: 4px 6px;
   }
   .dock-area {
-    bottom: 7%;
+    grid-row: 5;
+    margin-top: 20px;
   }
   .dock button {
     padding: 10px 8px;
@@ -1160,8 +1152,8 @@ dialog header button {
   }
   .desk-foot {
     font-size: 11px;
-    bottom: 8px;
-    inset-inline: 14px;
+    grid-row: 6;
+    margin: 0 14px 7px;
   }
   .remove {
     opacity: 1;
@@ -1176,9 +1168,6 @@ dialog header button {
   }
   .line-items {
     justify-content: flex-start;
-  }
-  .intro h1 br {
-    display: block;
   }
   footer {
     flex-wrap: wrap;

@@ -8,5 +8,7 @@
 
 ## Mac app
 
+- [Mac pilot download and installation](https://priyadharshan0903.github.io/Kodi/#install) — Universal DMG for macOS 14 or later, with first-open instructions.
+
 - [Project README](https://raw.githubusercontent.com/Priyadharshan0903/Kodi/master/README.md) — Learn how Kodi finds screenshots and how to use and customize the clothesline.
 - [Build and run Kodi](https://github.com/Priyadharshan0903/Kodi#run) — Check the macOS requirements and build the app from source.

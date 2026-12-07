@@ -138,7 +138,7 @@
     if (!panel.hidden) editAppearance(false);
     else if (desk.contains(event.target)) show(false);
   });
-  show(false);
+  show(true);
   document.querySelector("#copy-commands").onclick = async () => {
     const code = document.querySelector("#commands"),
       message = document.querySelector("#copy-status");
