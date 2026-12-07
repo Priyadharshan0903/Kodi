@@ -272,6 +272,49 @@ enum FeatureChecks {
         check(
             neighbors == [all[0]] && verifying.error == nil,
             "Quick Look neighbors are filtered without an error")
+
+        // Settings choices: each named step writes values that read back as the same step and
+        // survive sanitizing, and values saved by older versions show the nearest step.
+        func roundTrips<Step: SettingStep>(_ type: Step.Type) -> Bool {
+            Step.allCases.allSatisfy { step in
+                var configuration = Configuration()
+                step.apply(to: &configuration)
+                configuration.sanitize()
+                return Step.current(in: configuration) == step
+            }
+        }
+        check(
+            roundTrips(ImageSizeStep.self) && roundTrips(DepthStep.self) && roundTrips(HideStep.self)
+                && roundTrips(HoverAreaStep.self) && roundTrips(LineWidthStep.self)
+                && roundTrips(MenuBarGapStep.self),
+            "Every Settings step reads back as itself")
+        var legacy = Configuration()
+        legacy.imageHeight = 130
+        legacy.shadow = 0.05
+        legacy.hideDelay = 1.1
+        legacy.shelfWidth = 1240
+        check(
+            ImageSizeStep.current(in: legacy) == .large && DepthStep.current(in: legacy) == .flat
+                && HideStep.current(in: legacy) == .afterMoment
+                && LineWidthStep.current(in: legacy) == .centered,
+            "Values from the old sliders show the nearest step")
+        var hiding = Configuration()
+        hiding.hideDelay = 1.7
+        HideStep.never.apply(to: &hiding)
+        check(
+            !hiding.autoHide && hiding.hideDelay == 1.7 && HideStep.current(in: hiding) == .never,
+            "Never hiding keeps the saved delay for when hiding is turned back on")
+        var look = Configuration()
+        check(look.matchingPreset == .minimal, "The default look is Minimal")
+        look.apply(.classic)
+        check(look.matchingPreset == .classic && look.cornerRadius == 0, "Original squares the corners")
+        look.setFrame(.rim)
+        check(
+            look.cornerRadius == 10 && look.matchingPreset == nil,
+            "A rounded frame after Original is rounded")
+        look.railOpacity = 0
+        look.setRail(.straight)
+        check(look.railOpacity == 0.85, "Choosing a visible line makes it visible")
         return count
     }
 }

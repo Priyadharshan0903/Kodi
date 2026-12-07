@@ -138,7 +138,7 @@ enum RegressionChecks {
                 && !resaved.contains("Fine border"),
             "Launching re-saves preferences with stable keys instead of titles")
         check(
-            FrameStyle.rim.title == "Translucent rim" && ClickAction.copyImage.title == "Copy image",
+            FrameStyle.rim.title == "Rim" && ClickAction.copyImage.title == "Copy image",
             "Titles are separate from keys")
         let placeholder = Configuration().imageSize(aspectRatio: nil)
         check(

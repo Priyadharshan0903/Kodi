@@ -38,10 +38,10 @@ enum FrameStyle: String, SettingChoice {
 
     var title: String {
         switch self {
-        case .rim: return "Translucent rim"
+        case .rim: return "Rim"
         case .borderless: return "Borderless"
-        case .outline: return "Fine border"
-        case .photo: return "Photo paper"
+        case .outline: return "Outline"
+        case .photo: return "Paper"
         }
     }
     static let legacyTitles: [String: Self] = [
@@ -53,8 +53,8 @@ enum AttachmentStyle: String, SettingChoice {
 
     var title: String {
         switch self {
-        case .tab: return "Small tab"
-        case .wood: return "Original wooden peg"
+        case .wood: return "Wood peg"
+        case .tab: return "Tab"
         case .binder: return "Binder clip"
         case .none: return "None"
         }

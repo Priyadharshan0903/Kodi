@@ -543,17 +543,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         hideFromMenu()
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 940, height: 760),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
+                contentRect: NSRect(x: 0, y: 0, width: 680, height: 780),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered, defer: false
             )
+            // The title stays for Mission Control and VoiceOver; the content runs under a clear title
+            // bar so the live line and the floating tab bar fill the top of the window.
             window.title = "Kodi Settings"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
             window.contentView = NSHostingView(
                 rootView: SettingsView(
                     preferences: preferences, store: store, lineState: state, shortcuts: shortcutStatus,
                     chooseFolder: chooseFolder, toggleClothesline: { [weak self] in self?.toggle() },
                     retryShortcuts: { [weak self] in self?.registerGlobalShortcuts() }))
-            window.minSize = NSSize(width: 900, height: 680)
-            window.appearance = NSAppearance(named: .aqua)
+            window.minSize = NSSize(width: 620, height: 600)
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()

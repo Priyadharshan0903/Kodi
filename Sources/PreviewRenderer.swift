@@ -41,16 +41,31 @@ enum PreviewRenderer {
             ShelfView(preferences: preferences, store: store, state: state)
                 .frame(width: 940, height: state.fullHeight),
             size: NSSize(width: 940, height: state.fullHeight))
-        let settings = SettingsView(
-            preferences: preferences, store: store, lineState: state, shortcuts: ShortcutStatus())
-        let settingsWindow = host(
-            settings.frame(width: 940, height: 760), size: NSSize(width: 940, height: 760))
-        settingsWindow.appearance = NSAppearance(named: .aqua)
-        windows = [shelfWindow, settingsWindow]
+        // Every Settings tab, in light and dark appearance, plus General with More options open.
+        let settingsSize = NSSize(width: 680, height: 780)
+        var settingsPages: [(NSWindow, String)] = []
+        let pages: [(SettingsTab, Bool, String)] = [
+            (.appearance, false, "appearance"), (.general, false, "general"),
+            (.general, true, "general-more"), (.library, false, "library"),
+        ]
+        for (tab, more, name) in pages {
+            for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                let settings = SettingsView(
+                    preferences: preferences, store: store, lineState: state, shortcuts: ShortcutStatus(),
+                    tab: tab, showMoreOptions: more)
+                let window = host(
+                    settings.frame(width: settingsSize.width, height: settingsSize.height)
+                        .environment(\.prefersGlassFallback, true),
+                    size: settingsSize)
+                window.appearance = NSAppearance(named: appearance)
+                settingsPages.append((window, "settings-\(name)-\(suffix).png"))
+            }
+        }
+        windows = [shelfWindow] + settingsPages.map(\.0)
         // Give asynchronous thumbnails and native layout a turn on the run loop.
         try await Task.sleep(for: .seconds(2))
         try capture(shelfWindow, to: output.appendingPathComponent("shelf-minimal.png"))
-        try capture(settingsWindow, to: output.appendingPathComponent("settings-appearance.png"))
+        for (window, file) in settingsPages { try capture(window, to: output.appendingPathComponent(file)) }
         preferences.configuration.apply(.classic)
         state.fullHeight = preferences.configuration.shelfHeight(for: 940)
         state.visibleHeight = state.fullHeight
