@@ -41,15 +41,51 @@ enum PreviewRenderer {
             ShelfView(preferences: preferences, store: store, state: state)
                 .frame(width: 940, height: state.fullHeight),
             size: NSSize(width: 940, height: state.fullHeight))
-        let settingsWindow = host(
-            SettingsView(preferences: preferences, store: store, lineState: state)
-                .frame(width: 940, height: 760), size: NSSize(width: 940, height: 760))
-        settingsWindow.appearance = NSAppearance(named: .aqua)
-        windows = [shelfWindow, settingsWindow]
+        // Every Settings tab, in light and dark appearance, plus General with More options open.
+        // Each window fits its content, as the real Settings window does.
+        let settingsSize = NSSize(width: 680, height: 780)
+        var settingsPages: [(NSWindow, String)] = []
+        let pages: [(SettingsTab, Bool, String)] = [
+            (.appearance, false, "appearance"), (.general, false, "general"),
+            (.general, true, "general-more"), (.library, false, "library"),
+        ]
+        for (tab, more, name) in pages {
+            for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                let fitted = WindowBox()
+                let settings = SettingsView(
+                    preferences: preferences, store: store, lineState: state, shortcuts: ShortcutStatus(),
+                    tab: tab, showMoreOptions: more,
+                    fitHeight: { height, _ in fitted.fit(height) })
+                let window = host(
+                    settings.frame(width: settingsSize.width).frame(maxHeight: .infinity)
+                        .environment(\.prefersGlassFallback, true),
+                    size: settingsSize)
+                fitted.attach(window)
+                window.appearance = NSAppearance(named: appearance)
+                settingsPages.append((window, "settings-\(name)-\(suffix).png"))
+            }
+        }
+        // A look changed by hand, which matches no style.
+        let custom = Preferences(defaults: MemoryPreferencesStorage())
+        custom.configuration = preferences.configuration
+        custom.configuration.setFrame(.borderless)
+        custom.configuration.attachment = .tab
+        let customBox = WindowBox()
+        let customWindow = host(
+            SettingsView(
+                preferences: custom, store: store, lineState: state, shortcuts: ShortcutStatus(),
+                fitHeight: { height, _ in customBox.fit(height) }
+            )
+            .frame(width: settingsSize.width).frame(maxHeight: .infinity)
+            .environment(\.prefersGlassFallback, true),
+            size: settingsSize)
+        customBox.attach(customWindow)
+        settingsPages.append((customWindow, "settings-appearance-custom-dark.png"))
+        windows = [shelfWindow] + settingsPages.map(\.0)
         // Give asynchronous thumbnails and native layout a turn on the run loop.
         try await Task.sleep(for: .seconds(2))
         try capture(shelfWindow, to: output.appendingPathComponent("shelf-minimal.png"))
-        try capture(settingsWindow, to: output.appendingPathComponent("settings-appearance.png"))
+        for (window, file) in settingsPages { try capture(window, to: output.appendingPathComponent(file)) }
         preferences.configuration.apply(.classic)
         state.fullHeight = preferences.configuration.shelfHeight(for: 940)
         state.visibleHeight = state.fullHeight
@@ -188,4 +224,27 @@ final class PreviewApplicationDelegate: NSObject, NSApplicationDelegate {
 private enum PreviewArgumentsError: LocalizedError {
     case missingDirectory
     var errorDescription: String? { "Usage: Kodi --preview /path/to/output-directory" }
+}
+
+/// Lets a preview's Settings view resize the window that hosts it, including a fit requested while
+/// the window was still being built.
+@MainActor
+private final class WindowBox {
+    private weak var window: NSWindow?
+    private var height: CGFloat?
+
+    func fit(_ value: CGFloat) {
+        height = value.rounded(.up)
+        apply()
+    }
+
+    func attach(_ value: NSWindow) {
+        window = value
+        apply()
+    }
+
+    private func apply() {
+        guard let window, let height else { return }
+        window.setContentSize(NSSize(width: window.frame.width, height: height))
+    }
 }

@@ -1,20 +1,67 @@
 import SwiftUI
 
+/// A choice saved in preferences.
+///
+/// `rawValue` is the key written to disk. It must never change once shipped: renaming a case would
+/// silently reset that setting for everyone who saved it. `title` is what people see and can be
+/// reworded freely. Before keys were separated from titles, the title was saved; `legacyTitles`
+/// freezes those old titles so existing preferences still load, and are re-saved with keys.
 protocol SettingChoice: RawRepresentable, CaseIterable, Identifiable, Codable, Hashable, Sendable
-where RawValue == String {}
-extension SettingChoice { var id: String { rawValue } }
+where RawValue == String {
+    var title: String { get }
+    /// Titles saved by earlier versions. Never edit these to match a new `title`.
+    static var legacyTitles: [String: Self] { get }
+}
+
+extension SettingChoice {
+    var id: String { rawValue }
+
+    /// A saved key, or a title saved by an earlier version.
+    init?(stored: String) {
+        guard let value = Self(rawValue: stored) ?? Self.legacyTitles[stored] else { return nil }
+        self = value
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let stored = try container.decode(String.self)
+        guard let value = Self(stored: stored) else {
+            throw DecodingError.dataCorruptedError(
+                in: container, debugDescription: "Unknown \(Self.self) value")
+        }
+        self = value
+    }
+}
 
 enum FrameStyle: String, SettingChoice {
-    case rim = "Translucent rim"
-    case borderless = "Borderless"
-    case outline = "Fine border"
-    case photo = "Photo paper"
+    case rim, borderless, outline, photo
+
+    var title: String {
+        switch self {
+        case .rim: return "Rim"
+        case .borderless: return "Borderless"
+        case .outline: return "Outline"
+        case .photo: return "Paper"
+        }
+    }
+    static let legacyTitles: [String: Self] = [
+        "Translucent rim": .rim, "Borderless": .borderless, "Fine border": .outline, "Photo paper": .photo,
+    ]
 }
 enum AttachmentStyle: String, SettingChoice {
-    case tab = "Small tab"
-    case wood = "Original wooden peg"
-    case binder = "Binder clip"
-    case none = "None"
+    case tab, wood, binder, none
+
+    var title: String {
+        switch self {
+        case .wood: return "Wood peg"
+        case .tab: return "Tab"
+        case .binder: return "Binder clip"
+        case .none: return "None"
+        }
+    }
+    static let legacyTitles: [String: Self] = [
+        "Small tab": .tab, "Original wooden peg": .wood, "Binder clip": .binder, "None": .none,
+    ]
 }
 extension AttachmentStyle {
     var baseHeight: Double {
@@ -28,28 +75,70 @@ extension AttachmentStyle {
 }
 
 enum ShelfSurface: String, SettingChoice {
-    case charcoal = "Charcoal"
-    case light = "Light"
-    case clear = "Desktop only"
+    case charcoal, light, clear
+
+    var title: String {
+        switch self {
+        case .charcoal: return "Charcoal"
+        case .light: return "Light"
+        case .clear: return "Desktop only"
+        }
+    }
+    static let legacyTitles: [String: Self] = [
+        "Charcoal": .charcoal, "Light": .light, "Desktop only": .clear,
+    ]
 }
 enum RailStyle: String, SettingChoice {
-    case straight = "Straight"
-    case curved = "Clothesline"
-    case none = "None"
+    case straight, curved, none
+
+    var title: String {
+        switch self {
+        case .straight: return "Straight"
+        case .curved: return "Clothesline"
+        case .none: return "None"
+        }
+    }
+    static let legacyTitles: [String: Self] = ["Straight": .straight, "Clothesline": .curved, "None": .none]
 }
 enum SortOrder: String, SettingChoice {
-    case newest = "Newest first"
-    case oldest = "Oldest first"
+    case newest, oldest
+
+    var title: String {
+        switch self {
+        case .newest: return "Newest first"
+        case .oldest: return "Oldest first"
+        }
+    }
+    static let legacyTitles: [String: Self] = ["Newest first": .newest, "Oldest first": .oldest]
 }
 enum ClickAction: String, SettingChoice {
-    case open = "Open"
-    case copyImage = "Copy image"
-    case copyFile = "Copy file"
+    case open, copyImage, copyFile
+
+    var title: String {
+        switch self {
+        case .open: return "Open"
+        case .copyImage: return "Copy image"
+        case .copyFile: return "Copy file"
+        }
+    }
+    static let legacyTitles: [String: Self] = [
+        "Open": .open, "Copy image": .copyImage, "Copy file": .copyFile,
+    ]
 }
+/// Not saved, but its key identifies menu items, so it follows the same rules.
 enum AppearancePreset: String, SettingChoice {
-    case minimal = "Minimal"
-    case gallery = "Gallery"
-    case classic = "Original"
+    case minimal, gallery, classic
+
+    var title: String {
+        switch self {
+        case .minimal: return "Minimal"
+        case .gallery: return "Gallery"
+        case .classic: return "Original"
+        }
+    }
+    static let legacyTitles: [String: Self] = [
+        "Minimal": .minimal, "Gallery": .gallery, "Original": .classic,
+    ]
 }
 
 struct Configuration: Codable, Equatable, Sendable {
@@ -86,6 +175,10 @@ struct Configuration: Codable, Equatable, Sendable {
     var customFolder = ""
     var includeAllImages = false
     var clickAction: ClickAction = .open
+    /// ⌃⌥K shows or hides the line and ⌃⌥F searches it, from any app.
+    var globalShortcuts = true
+    /// Sounds when a screenshot arrives, moves to the Trash, or is put back.
+    var playSounds = true
 
     init() {}
 
@@ -96,7 +189,7 @@ struct Configuration: Codable, Equatable, Sendable {
         case verticalPosition, screenID, keepOnTop, autoHide, hideDelay
         case hoverWidthScale, revealOnIconHover
         case revealOnHover, startFolded, animate, maximumShots, sortOrder, reverseHorizontalScrolling
-        case customFolder, includeAllImages, clickAction
+        case customFolder, includeAllImages, clickAction, globalShortcuts, playSounds
     }
 
     init(from decoder: Decoder) throws {
@@ -136,6 +229,8 @@ struct Configuration: Codable, Equatable, Sendable {
         customFolder = value(.customFolder, fallback: customFolder)
         includeAllImages = value(.includeAllImages, fallback: includeAllImages)
         clickAction = value(.clickAction, fallback: clickAction)
+        globalShortcuts = value(.globalShortcuts, fallback: globalShortcuts)
+        playSounds = value(.playSounds, fallback: playSounds)
         sanitize()
     }
 
@@ -287,13 +382,14 @@ final class Preferences: ObservableObject {
     private func persist(_ value: Configuration) {
         // Configuration contains only Codable enums and finite, sanitized primitives.
         do { defaults.set(try JSONEncoder().encode(value), forKey: Self.key) } catch {
-            NSLog("Kodi: preferences could not be encoded")
+            Log.preferences.error("Preferences could not be encoded")
         }
     }
 }
 
 /// Global AppKit coordinates: origin at the lower-left, including displays with negative origins.
 enum ClotheslineGeometry {
+    static let undoRowHeight: CGFloat = 40
     /// AppKit's unflipped hit test includes the top edge, even when another display sits directly above it.
     static func displayUnderPointer<Display>(
         _ pointer: CGPoint, in displays: [Display], frame: (Display) -> CGRect
@@ -301,11 +397,11 @@ enum ClotheslineGeometry {
         displays.first { NSMouseInRect(pointer, frame($0), false) }
     }
 
-    static func frame(in visibleScreen: CGRect, configuration: Configuration) -> CGRect {
+    static func frame(in visibleScreen: CGRect, configuration: Configuration, showingUndo: Bool = false) -> CGRect {
         let width =
             configuration.shelfWidth == 0
             ? visibleScreen.width : min(CGFloat(configuration.shelfWidth), visibleScreen.width)
-        let height = min(configuration.shelfHeight(for: width), visibleScreen.height)
+        let height = min(configuration.shelfHeight(for: width) + (showingUndo ? undoRowHeight : 0), visibleScreen.height)
         let gap = min(72 * configuration.verticalPosition + 4, max(0, visibleScreen.height - height))
         return CGRect(
             x: visibleScreen.midX - width / 2, y: visibleScreen.maxY - gap - height, width: width,

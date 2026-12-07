@@ -77,6 +77,10 @@ import UniformTypeIdentifiers
                 for position in [0.0, 0.5, 1.0] {
                     configuration.verticalPosition = position
                     let line = ClotheslineGeometry.frame(in: visible, configuration: configuration)
+                    let withUndo = ClotheslineGeometry.frame(in: visible, configuration: configuration, showingUndo: true)
+                    check(withUndo.maxY == line.maxY && withUndo.midX == line.midX
+                          && withUndo.height == line.height + ClotheslineGeometry.undoRowHeight,
+                          "Undo extends the panel below the controls and keeps the clothesline anchored")
                     check(
                         line.minX == visible.minX && line.width == visible.width,
                         "Full-width clothesline follows selected display")
@@ -247,8 +251,9 @@ import UniformTypeIdentifiers
             store.loadPreview(screenshots)
             check(store.shots == screenshots && !store.loading, "Preview does not scan personal files")
             count += try await RegressionChecks.run()
+            count += try await FeatureChecks.run()
             print(
-                "Passed \(count) core checks: configuration, top-hover geometry, migration, discovery, sorting, edits, and thumbnails."
+                "Passed \(count) core checks: configuration, top-hover geometry, migration, discovery, sorting, edits, thumbnails, pins, selection, and search."
             )
         }
     }

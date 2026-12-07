@@ -97,6 +97,49 @@ enum RegressionChecks {
         check(
             ClickAction.allCases.map(\.shotAction) == [.open, .copyImage, .copyFile],
             "Click actions map to store actions")
+
+        // Saved keys are frozen: renaming a case would reset that setting for everyone who saved it.
+        check(FrameStyle.allCases.map(\.rawValue) == ["rim", "borderless", "outline", "photo"], "Frame keys")
+        check(
+            AttachmentStyle.allCases.map(\.rawValue) == ["tab", "wood", "binder", "none"], "Attachment keys")
+        check(ShelfSurface.allCases.map(\.rawValue) == ["charcoal", "light", "clear"], "Surface keys")
+        check(RailStyle.allCases.map(\.rawValue) == ["straight", "curved", "none"], "Line keys")
+        check(SortOrder.allCases.map(\.rawValue) == ["newest", "oldest"], "Sort keys")
+        check(ClickAction.allCases.map(\.rawValue) == ["open", "copyImage", "copyFile"], "Click action keys")
+        check(AppearancePreset.allCases.map(\.rawValue) == ["minimal", "gallery", "classic"], "Preset keys")
+        func legacyTitlesLoad<T: SettingChoice>(_ type: T.Type) -> Bool {
+            Set(T.legacyTitles.values) == Set(T.allCases)
+                && T.legacyTitles.allSatisfy { title, value in T(stored: title) == value }
+                && T.allCases.allSatisfy { T(stored: $0.rawValue) == $0 }
+        }
+        check(
+            legacyTitlesLoad(FrameStyle.self) && legacyTitlesLoad(AttachmentStyle.self)
+                && legacyTitlesLoad(ShelfSurface.self) && legacyTitlesLoad(RailStyle.self)
+                && legacyTitlesLoad(SortOrder.self) && legacyTitlesLoad(ClickAction.self)
+                && legacyTitlesLoad(AppearancePreset.self),
+            "Every choice loads from its key and from the title earlier versions saved")
+        let legacyJSON =
+            #"{"frame":"Fine border","attachment":"Binder clip","surface":"Charcoal","#
+            + #""rail":"Straight","sortOrder":"Oldest first","clickAction":"Copy file","imageHeight":150}"#
+        let legacy = try JSONDecoder().decode(Configuration.self, from: Data(legacyJSON.utf8))
+        check(
+            legacy.frame == .outline && legacy.attachment == .binder && legacy.surface == .charcoal
+                && legacy.rail == .straight && legacy.sortOrder == .oldest && legacy.clickAction == .copyFile
+                && legacy.imageHeight == 150,
+            "Preferences saved with titles by earlier versions load unchanged")
+        let migrating = MemoryPreferencesStorage()
+        migrating.set(Data(legacyJSON.utf8), forKey: Preferences.key)
+        migrating.set(true, forKey: "kodi.topClothesline.v1")
+        let migrated = Preferences(defaults: migrating).configuration
+        let resaved = String(decoding: migrating.data(forKey: Preferences.key) ?? Data(), as: UTF8.self)
+        check(
+            migrated.frame == .outline && migrated.clickAction == .copyFile
+                && resaved.contains(#""frame":"outline""#) && resaved.contains(#""clickAction":"copyFile""#)
+                && !resaved.contains("Fine border"),
+            "Launching re-saves preferences with stable keys instead of titles")
+        check(
+            FrameStyle.rim.title == "Rim" && ClickAction.copyImage.title == "Copy image",
+            "Titles are separate from keys")
         let placeholder = Configuration().imageSize(aspectRatio: nil)
         check(
             placeholder.width == 143 && placeholder.height == 104, "Loading placeholder fits the default rim"
