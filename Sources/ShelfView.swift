@@ -126,7 +126,7 @@ struct ScreenshotStrip: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
                         .padding(.top, 12).padding(.bottom, 18)
                     }
-                    .scrollIndicators(.visible)
+                    .scrollIndicators(.never, axes: .horizontal)
                     .mask(edgeFade(width: viewportWidth, length: 28))
                     .coordinateSpace(name: "screenshotStrip")
                 }
