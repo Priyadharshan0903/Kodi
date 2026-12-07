@@ -249,6 +249,8 @@ final class ScreenshotStore: ObservableObject {
     private var isVisible = false
     private var monitoring = true
     private var selectionAnchor: URL?
+    /// The screenshots the last Shift-click added, which the next Shift-click replaces.
+    private var shiftRange: Set<URL> = []
     private var undoStack: [[TrashedShot]] = []
     private let pinStorage: (any PreferencesStorage)?
     /// Reads a screenshot's text off the main thread. Nil disables text search indexing.
@@ -415,6 +417,7 @@ final class ScreenshotStore: ObservableObject {
         let live = Set(shots.map(\.url))
         if !selection.isSubset(of: live) { selection = selection.intersection(live) }
         if let anchor = selectionAnchor, !live.contains(anchor) { selectionAnchor = nil }
+        shiftRange.formIntersection(live)
         if let hoveredID, !live.contains(hoveredID) { self.hoveredID = nil }
         let revisions = Set(shots.map(\.revision))
         if recognizedText.keys.contains(where: { !revisions.contains($0) }) {
@@ -583,21 +586,27 @@ final class ScreenshotStore: ObservableObject {
         if extend, let anchor = selectionAnchor, let start = order.firstIndex(of: anchor),
             let end = order.firstIndex(of: shot.url)
         {
-            selection.formUnion(order[min(start, end)...max(start, end)])
+            // As in Finder: the anchor stays put, and this range replaces the last Shift-click's.
+            let range = Set(order[min(start, end)...max(start, end)])
+            selection = selection.subtracting(shiftRange).union(range)
+            shiftRange = range
         } else {
             if selection.contains(shot.url) { selection.remove(shot.url) } else { selection.insert(shot.url) }
             selectionAnchor = shot.url
+            shiftRange = []
         }
     }
 
     func selectAll() {
         selection = Set(visibleShots.map(\.url))
         selectionAnchor = visibleShots.first?.url
+        shiftRange = []
     }
 
     func clearSelection() {
         if !selection.isEmpty { selection = [] }
         selectionAnchor = nil
+        shiftRange = []
     }
 
     func hover(_ shot: Shot, inside: Bool) {
@@ -621,7 +630,7 @@ final class ScreenshotStore: ObservableObject {
         switch key {
         case .quickLook, .trash, .copy: return !keyboardTargets.isEmpty
         case .undo: return canUndo
-        case .selectAll: return !shots.isEmpty
+        case .selectAll: return !visibleShots.isEmpty
         case .escape: return !selection.isEmpty || searchActive
         }
     }

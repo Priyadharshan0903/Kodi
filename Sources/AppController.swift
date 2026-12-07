@@ -31,7 +31,7 @@ final class ShelfPanel: NSPanel {
 
     override func sendEvent(_ event: NSEvent) {
         // A click on the line gives it keyboard focus without activating Kodi, so line keys
-        // (Space, Delete, ⌘C…) work only after the person has deliberately chosen the line.
+        // (Space, ⌘⌫, ⌘C…) work only after the person has deliberately chosen the line.
         if !isKeyWindow, [.leftMouseDown, .rightMouseDown].contains(event.type) { makeKey() }
         handleScroll(event)
     }
@@ -510,9 +510,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         state.transitioning = false
         if !expanded { panel.orderOut(nil) } else { scheduleHideIfNeeded() }
     }
+    /// Reasons the line stays down after the pointer leaves it. Checked when a hide is scheduled and
+    /// again when it fires, so a reason that appears in between, such as Quick Look opening, counts.
+    private var hideBlocked: Bool {
+        Self.hideBlocked(
+            choosingFolder: choosingFolder, sharing: sharing.isOpen, quickLook: quickLook.isVisible,
+            revealedByShortcut: revealedByShortcut, searching: store.searchActive, lineIsKey: panel.isKeyWindow)
+    }
+
+    nonisolated static func hideBlocked(
+        choosingFolder: Bool, sharing: Bool, quickLook: Bool, revealedByShortcut: Bool, searching: Bool,
+        lineIsKey: Bool
+    ) -> Bool {
+        choosingFolder || sharing || quickLook || revealedByShortcut
+            // A search holds the line only while it is in use. One left behind when you click into
+            // another app keeps its text for next time, but no longer keeps the line out.
+            || (searching && lineIsKey)
+    }
+
     private func scheduleHideIfNeeded() {
-        guard hiddenWork == nil, preferences.configuration.autoHide, state.expanded,
-            !choosingFolder, !store.searchActive, !sharing.isOpen, !quickLook.isVisible, !revealedByShortcut,
+        guard hiddenWork == nil, preferences.configuration.autoHide, state.expanded, !hideBlocked,
             let screen, let frame = lineFrame
         else { return }
         let point = NSEvent.mouseLocation
@@ -524,7 +541,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.hiddenWork = nil
-            guard !self.choosingFolder, !self.store.searchActive, !self.sharing.isOpen else { return }
+            guard !self.hideBlocked else { return }
             if NSEvent.pressedMouseButtons != 0 || RunLoop.current.currentMode == .eventTracking {
                 self.scheduleHideIfNeeded()
                 return
@@ -607,9 +624,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        // Clicking elsewhere closes an empty search, so the line can tuck away again.
-        guard let window = notification.object as? NSWindow, window === panel, store.query.isEmpty else { return }
-        store.endSearch()
+        // Clicking elsewhere closes an empty search. Either way the line may now tuck away.
+        guard let window = notification.object as? NSWindow, window === panel else { return }
+        if store.query.isEmpty { store.endSearch() }
         updatePointer()
     }
 

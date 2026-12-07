@@ -31,7 +31,7 @@ Builds for the current Mac's architecture with a macOS 14 deployment target. Lau
 - Click a screenshot to open it. Drag it into another app to share the file.
 - Hover a screenshot and click the × button to move it to Trash. Right-click for Open, Show in Finder, Copy image, Copy file, and Move to Trash.
 - Right-click a screenshot and choose **Pin** to keep it. Pinned screenshots hang first with an orange pin, survive relaunches, and never count toward the screenshot limit.
-- ⌘-click screenshots to select several, or ⇧-click to select a range. Right-click a selected screenshot to share, copy, pin, or trash them all. A plain click clears the selection.
+- ⌘-click screenshots to select several, or ⇧-click to select a range. As in Finder, another ⇧-click changes that range instead of adding to it. Right-click a selected screenshot to share, copy, pin, or trash them all. A plain click clears the selection.
 - Right-click and choose **Share…** for AirDrop, Messages, Mail, and the other services on your Mac.
 - After moving screenshots to Trash, click **Undo** in the note on the line, or press ⌘Z while the line has keyboard focus, to put them back.
 - Opening Settings tucks the line away. Its Show/Hide clothesline button lets you reveal or hide the live line, and normal automatic hiding still applies. You can also show/hide the line from the Kodi menu. Right-clicking an empty part of the line also offers Settings and Hide.
@@ -40,7 +40,7 @@ The desktop view draws only the clothesline, pegs, and screenshots. There is no 
 
 ## Search
 
-Press ⌃⌥F, or hover the line and click the magnifying glass, then type. The first search starts reading the words in each screenshot with macOS on-device text recognition, one screenshot at a time in the background, newest first; until then no text is read. Kodi also matches filenames. Matching ignores case and accents, and every word you type must appear. Return opens the first match in Quick Look; Escape closes the search. Recognized text stays in memory on your Mac and is read again after a relaunch.
+Press ⌃⌥F, or hover the line and click the magnifying glass, then type. The first search starts reading the words in each screenshot with macOS on-device text recognition, one screenshot at a time in the background, newest first; until then no text is read. Kodi also matches filenames. Matching ignores case and accents, and every word you type must appear. Return opens the first match in Quick Look; Escape closes the search. If you click into another app with text still in the search, the line can tuck away as usual and keeps the search for next time. Recognized text stays in memory on your Mac and is read again after a relaunch.
 
 ## Keyboard
 
@@ -49,15 +49,15 @@ Press ⌃⌥F, or hover the line and click the magnifying glass, then type. The 
 | ⌃⌥K | Show or hide the clothesline, from any app |
 | ⌃⌥F | Search the clothesline, from any app |
 | Space | Quick Look the screenshot under the pointer (or the selection) |
-| Delete | Move it, or the selection, to Trash |
+| ⌘⌫ | Move it, or the selection, to Trash |
 | ⌘C | Copy it as an image, or copy the selected files |
 | ⌘Z | Put back what you last moved to Trash |
-| ⌘A | Select every screenshot on the line |
+| ⌘A | Select every screenshot on the line, or every match while searching |
 | Escape | Clear the selection or close the search |
 
-The two global shortcuts can be turned off under Behavior › Keyboard or from the 🧺 menu. They use the Carbon hot key API, so no Accessibility or Input Monitoring permission is needed. If another app already uses one of them, Settings and the Kodi menu say which; free it in that app, then choose **Try again** in Settings or reopen the menu.
+The two global shortcuts can be turned off under Settings → General → Shortcuts or from the 🧺 menu. They use the Carbon hot key API, so no Accessibility or Input Monitoring permission is needed. If another app already uses one of them, Settings and the Kodi menu say which; free it in that app, then choose **Try again** in Settings or reopen the menu.
 
-The other shortcuts work only while the line has keyboard focus: click the line (for example, ⌘-click to select a screenshot) or press ⌃⌥F. Kodi never registers them system-wide, so keys you type in other apps, including Space, Delete, ⌘A, ⌘C, and ⌘Z, always go to those apps, even with the pointer resting on the line. The search field keeps its own typing.
+The other shortcuts work only while the line has keyboard focus: click the line (for example, ⌘-click to select a screenshot) or press ⌃⌥F. Kodi never registers them system-wide, so keys you type in other apps, including Space, ⌘⌫, ⌘A, ⌘C, and ⌘Z, always go to those apps, even with the pointer resting on the line. The search field keeps its own typing.
 
 ## Customize
 

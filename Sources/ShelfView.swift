@@ -197,7 +197,7 @@ struct ShelfBody: View {
         }
         .contextMenu {
             Button("Search screenshots…", action: actions.search)
-            if !store.shots.isEmpty {
+            if !store.visibleShots.isEmpty {
                 Button("Select all") { store.selectAll() }
             }
             if !store.selection.isEmpty {

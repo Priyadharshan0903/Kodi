@@ -626,7 +626,7 @@ enum SettingsLayout {
     /// Seconds between the header's screenshots hanging up when the window opens.
     static let entranceStep: Double = 0.08
     static let lineKeys: [(key: String, action: String)] = [
-        ("Space", "Quick Look"), ("Delete", "Move to Trash"), ("⌘C", "Copy"), ("⌘Z", "Put back"),
+        ("Space", "Quick Look"), ("⌘⌫", "Move to Trash"), ("⌘C", "Copy"), ("⌘Z", "Put back"),
         ("⌘A", "Select all"), ("Esc", "Clear the selection or search"),
     ]
 

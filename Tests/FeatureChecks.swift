@@ -236,9 +236,12 @@ enum FeatureChecks {
         check(
             LineKey.matching(keyCode: KeyCombination.quickLook.keyCode, modifiers: [.capsLock]) == .quickLook,
             "Caps Lock does not change a line key")
+        let deleteKey = KeyCombination.trash.keyCode
+        check(LineKey.matching(keyCode: deleteKey, modifiers: [.command]) == .trash, "⌘⌫ is Move to Trash")
         check(
-            LineKey.matching(keyCode: KeyCombination.trash.keyCode, modifiers: [.shift]) == nil,
-            "Shift-Delete is not Move to Trash")
+            LineKey.matching(keyCode: deleteKey, modifiers: []) == nil
+                && LineKey.matching(keyCode: deleteKey, modifiers: [.shift]) == nil,
+            "Delete on its own never trashes, as in Finder")
 
         // Line keys apply only when they have something to act on; otherwise the key passes through.
         let keys = ScreenshotStore(configuration: Configuration(), monitoring: false)
@@ -247,7 +250,7 @@ enum FeatureChecks {
         check(keys.canPerform(.selectAll), "Select all applies to a line with screenshots")
         check(
             !keys.canPerform(.trash) && !keys.canPerform(.copy) && !keys.canPerform(.quickLook),
-            "Without a hovered or selected screenshot, Delete, ⌘C, and Space are left alone")
+            "Without a hovered or selected screenshot, ⌘⌫, ⌘C, and Space are left alone")
         check(
             !keys.canPerform(.escape) && !keys.canPerform(.undo),
             "Escape and ⌘Z need a selection, search, or something to undo")
@@ -258,6 +261,40 @@ enum FeatureChecks {
         keys.hover(all[0], inside: false)
         keys.selectAll()
         check(keys.canPerform(.trash) && keys.canPerform(.escape), "A selection can be trashed or cleared")
+        keys.clearSelection()
+        keys.beginSearch()
+        keys.query = "no screenshot is called this"
+        check(
+            keys.visibleShots.isEmpty && !keys.canPerform(.selectAll),
+            "⌘A is left alone when the search matches nothing")
+        keys.endSearch()
+
+        // ⇧-click works as in Finder: the anchor stays, and each ⇧-click replaces the last range.
+        let range = ScreenshotStore(configuration: Configuration(), monitoring: false)
+        range.loadPreview(all)
+        let ids = range.visibleShots.map(\.url)
+        range.select(range.visibleShots[0], extend: false)
+        range.select(range.visibleShots[3], extend: true)
+        check(range.selection == Set(ids[0...3]), "⇧-click selects from the anchor to the screenshot")
+        range.select(range.visibleShots[1], extend: true)
+        check(range.selection == Set(ids[0...1]), "A second ⇧-click shrinks the range")
+        range.clearSelection()
+        range.select(range.visibleShots[0], extend: false)
+        range.select(range.visibleShots[3], extend: false)
+        range.select(range.visibleShots[2], extend: true)
+        check(
+            range.selection == [ids[0], ids[2], ids[3]],
+            "⌘-click starts a new range and keeps what was selected before")
+
+        // The line folds away unless something is using it. A search left behind no longer counts.
+        func blocked(searching: Bool = false, lineIsKey: Bool = false, quickLook: Bool = false) -> Bool {
+            AppController.hideBlocked(
+                choosingFolder: false, sharing: false, quickLook: quickLook, revealedByShortcut: false,
+                searching: searching, lineIsKey: lineIsKey)
+        }
+        check(blocked(searching: true, lineIsKey: true), "A search in use keeps the line out")
+        check(!blocked(searching: true, lineIsKey: false), "A search left behind lets the line hide")
+        check(blocked(quickLook: true) && !blocked(), "Quick Look keeps the line out")
 
         // Share, Quick Look, and other file actions receive only files unchanged since the scan.
         let verifying = ScreenshotStore(configuration: Configuration(), monitoring: false)

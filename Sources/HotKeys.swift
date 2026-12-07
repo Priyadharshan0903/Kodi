@@ -86,7 +86,9 @@ struct KeyCombination: Equatable, Sendable {
     static let toggleLine = KeyCombination(keyCode: kVK_ANSI_K, modifiers: [.control, .option], key: "k")
     static let search = KeyCombination(keyCode: kVK_ANSI_F, modifiers: [.control, .option], key: "f")
     static let quickLook = KeyCombination(keyCode: kVK_Space, modifiers: [], key: " ")
-    static let trash = KeyCombination(keyCode: kVK_Delete, modifiers: [], key: "\u{8}")
+    /// ⌘⌫, as in Finder. A bare Delete would trash whatever is under the pointer when nothing is
+    /// selected, which is easy to do by accident after clicking somewhere else on the line.
+    static let trash = KeyCombination(keyCode: kVK_Delete, modifiers: [.command], key: "⌫")
     static let undo = KeyCombination(keyCode: kVK_ANSI_Z, modifiers: [.command], key: "z")
     static let copy = KeyCombination(keyCode: kVK_ANSI_C, modifiers: [.command], key: "c")
     static let selectAll = KeyCombination(keyCode: kVK_ANSI_A, modifiers: [.command], key: "a")
