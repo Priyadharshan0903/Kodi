@@ -6,8 +6,10 @@ struct SettingsView: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var store: ScreenshotStore
     @ObservedObject var lineState: LineState
+    @ObservedObject var shortcuts: ShortcutStatus
     var chooseFolder: () -> Void = {}
     var toggleClothesline: () -> Void = {}
+    var retryShortcuts: () -> Void = {}
     @State private var section = "Appearance"
     @State private var confirmReset = false
     private let sections = [
@@ -141,7 +143,7 @@ struct SettingsView: View {
                         Button {
                             preferences.configuration.apply(preset)
                         } label: {
-                            Text(preset.rawValue)
+                            Text(preset.title)
                                 .font(.system(size: 13, weight: .medium))
                                 .frame(minWidth: 68).padding(.horizontal, 8).padding(.vertical, 6)
                                 .foregroundStyle(active == preset ? Color.white : ink)
@@ -259,6 +261,16 @@ struct SettingsView: View {
                 toggle(
                     "\(KeyCombination.toggleLine.symbols) shows or hides, \(KeyCombination.search.symbols) searches",
                     isOn: $preferences.configuration.globalShortcuts)
+                if configuration.globalShortcuts, let message = shortcuts.message {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            .accessibilityHidden(true)
+                        Text(message).font(.system(size: 12)).foregroundStyle(ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Try again", action: retryShortcuts)
+                    }
+                    .padding(.vertical, 4)
+                }
                 helpText(
                     "These work from any app. After you click the line or press ⌃⌥F: Space opens Quick Look, Delete moves to Trash, ⌘C copies, ⌘Z puts back, ⌘A selects all, and Escape clears. Keys typed in other apps are never taken. ⌘-click or ⇧-click screenshots to select several."
                 )
@@ -409,7 +421,7 @@ struct SettingsView: View {
     }
     private func choice<T: SettingChoice>(_ title: String, selection: Binding<T>) -> some View {
         row(title) {
-            Picker(title, selection: selection) { ForEach(Array(T.allCases)) { Text($0.rawValue).tag($0) } }
+            Picker(title, selection: selection) { ForEach(Array(T.allCases)) { Text($0.title).tag($0) } }
                 .labelsHidden().frame(maxWidth: .infinity).accessibilityLabel(title)
         }
     }

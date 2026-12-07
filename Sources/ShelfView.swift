@@ -19,7 +19,26 @@ struct ShelfActions {
     var quickLook: (Shot) -> Void = { _ in }
 }
 
-private let compactShelfWidth: CGFloat = 600
+/// Measurements, in points, for the controls that float over the line.
+private enum ShelfLayout {
+    /// Below this width, Jump to shot shows only its icon and the search field leaves less room.
+    static let compactWidth: CGFloat = 600
+    static let searchHeight: CGFloat = 28
+    static let searchMaxWidth: CGFloat = 320
+    /// Width the search field leaves free beside it for Jump to shot, in compact and full layouts.
+    static let searchClearance: CGFloat = 260
+    static let compactSearchClearance: CGFloat = 140
+    /// Space between the search field and the bottom edge of the line.
+    static let footerInset: CGFloat = 2
+    /// Space between the lowest point of the wire and a message hung below it.
+    static let messageBelowWire: CGFloat = 8
+    /// Space between the curved "No matching screenshots" caption and the search field below it.
+    static let searchBelowCaption: CGFloat = 10
+    static let errorMaxWidth: CGFloat = 380
+    static let errorLeading: CGFloat = 24
+    static let errorTop: CGFloat = 40
+    static let noticeHorizontalInset: CGFloat = 12
+}
 
 /// Nothing encloses the line: only the wire, attachments, and screenshots are drawn.
 struct ShelfView: View {
@@ -49,7 +68,6 @@ struct ShelfBody: View {
     @FocusState private var searchFieldFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
-    private let searchHeight: CGFloat = 28
     var body: some View {
         let visible = store.visibleShots
         let emptySearch = visible.isEmpty && store.isFiltering && store.error == nil
@@ -65,10 +83,11 @@ struct ShelfBody: View {
                         Button("Hide", action: actions.fold)
                     }
                 }
-                .frame(maxWidth: 380, alignment: .leading)
-                .padding(.leading, 24).padding(.top, 40)
+                .frame(maxWidth: ShelfLayout.errorMaxWidth, alignment: .leading)
+                .padding(.leading, ShelfLayout.errorLeading).padding(.top, ShelfLayout.errorTop)
             } else if visible.isEmpty && !emptySearch {
                 GeometryReader { geometry in
+                    let wire = ShelfRail(sag: configuration.wireSag(for: geometry.size.width), hasCaption: false)
                     message(alignment: .center) {
                         if store.loading {
                             Text("Finding screenshots…")
@@ -78,18 +97,22 @@ struct ShelfBody: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, ShelfRail(sag: configuration.wireSag(for: geometry.size.width),
-                                             hasCaption: false).centerY + 8)
+                    .padding(.top, wire.centerY + ShelfLayout.messageBelowWire)
                 }
             }
         }
         .overlay {
             GeometryReader { geometry in
                 let width = geometry.size.width
-                let searchWidth = min(320, max(0, width - (width < compactShelfWidth ? 140 : 260)))
-                let footerY = geometry.size.height - 2 - searchHeight / 2
+                let compact = width < ShelfLayout.compactWidth
+                let clearance = compact ? ShelfLayout.compactSearchClearance : ShelfLayout.searchClearance
+                let searchWidth = min(ShelfLayout.searchMaxWidth, max(0, width - clearance))
+                let halfSearch = ShelfLayout.searchHeight / 2
+                let footerY = geometry.size.height - ShelfLayout.footerInset - halfSearch
                 let rail = ShelfRail(sag: configuration.wireSag(for: width), hasCaption: emptySearch)
-                let searchY = emptySearch ? rail.centerY + 10 + searchHeight / 2 : footerY
+                // An empty search hangs the field just below the caption; otherwise it sits at the foot.
+                let belowCaption = rail.centerY + ShelfLayout.searchBelowCaption + halfSearch
+                let searchY = emptySearch ? belowCaption : footerY
                 searchControl(width: searchWidth, matchCount: visible.count)
                     .position(x: width / 2, y: searchY)
                     .animation(configuration.animate && !reduceMotion ? .easeOut(duration: 0.16) : nil,
@@ -100,7 +123,7 @@ struct ShelfBody: View {
         .overlay(alignment: .bottom) {
             if let text = store.undoNotice, store.canUndo {
                 notice(text)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, ShelfLayout.noticeHorizontalInset)
                     .frame(height: ClotheslineGeometry.undoRowHeight)
             }
         }
@@ -123,12 +146,6 @@ struct ShelfBody: View {
         .onHover { inside in
             hovering = inside
             actions.interaction(inside)
-        }
-        .onChange(of: store.searchRequest) {
-            searchFieldFocused = true
-        }
-        .onChange(of: searchFieldFocused) { _, focused in
-            store.searchFocused = focused
         }
     }
 
@@ -158,7 +175,8 @@ struct ShelfBody: View {
                 TextField("Search text in screenshots", text: $store.query)
                     .textFieldStyle(.plain)
                     .focused($searchFieldFocused)
-                    .task { searchFieldFocused = true }
+                    // Runs when the field appears and on every later ⌃⌥F, even if it is already shown.
+                    .task(id: store.searchRequest) { searchFieldFocused = true }
                     .onSubmit {
                         if let first = store.visibleShots.first { actions.quickLook(first) }
                     }
@@ -184,7 +202,7 @@ struct ShelfBody: View {
             }
             .font(.system(size: 12))
             .padding(.horizontal, 10)
-            .frame(width: width, height: searchHeight)
+            .frame(width: width, height: ShelfLayout.searchHeight)
             .background(.regularMaterial, in: Capsule())
         } else if hovering && !store.shots.isEmpty {
             Button(action: actions.search) {
@@ -331,7 +349,7 @@ struct ScreenshotStrip: View {
                                 }
                             }
                         } label: {
-                            if viewportWidth < compactShelfWidth {
+                            if viewportWidth < ShelfLayout.compactWidth {
                                 Label("Jump to shot", systemImage: "list.bullet").labelStyle(.iconOnly)
                             } else {
                                 Text("Jump to shot")
@@ -586,7 +604,7 @@ struct ScreenshotCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            "\(configuration.clickAction == .open ? "Open" : configuration.clickAction.rawValue) \(shot.url.lastPathComponent)"
+            "\(configuration.clickAction.title) \(shot.url.lastPathComponent)"
         )
         .accessibilityAction(named: "Move to Trash") { handlers.trash(shot) }
         .accessibilityAction(named: pinActionName) {

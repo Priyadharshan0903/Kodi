@@ -193,7 +193,11 @@ final class FolderWatcher {
 
 @MainActor
 final class ScreenshotStore: ObservableObject {
-    @Published private(set) var shots: [Shot] = []
+    @Published private(set) var shots: [Shot] = [] { didSet { refreshVisibleShots() } }
+    /// The screenshots on the line, filtered by the search query when one is entered. Views and
+    /// keyboard actions read this many times per update, so it is kept current when the line, the
+    /// query, or recognized text changes instead of being filtered again on every read.
+    @Published private(set) var visibleShots: [Shot] = []
     @Published private(set) var loading = true
     @Published var error: String?
     /// Set briefly after a successful copy so the tile can show a confirmation.
@@ -207,12 +211,22 @@ final class ScreenshotStore: ObservableObject {
     /// A short confirmation after moving screenshots to the Trash, with an Undo button.
     @Published private(set) var undoNotice: String?
     @Published private(set) var searchActive = false
-    @Published var searchFocused = false
     /// Incremented to ask the search field to take focus.
     @Published private(set) var searchRequest = 0
-    @Published var query = ""
+    @Published var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            queryWords = ShotSearch.words(query)
+            refreshVisibleShots()
+        }
+    }
+    /// The folded words of `query`, split once per edit rather than once per screenshot.
+    private var queryWords: [String] = []
     /// Folded recognized text, keyed by screenshot revision.
-    @Published private(set) var recognizedText: [String: String] = [:]
+    @Published private(set) var recognizedText: [String: String] = [:] {
+        // New text can only change which screenshots match while a query is entered.
+        didSet { if isFiltering { refreshVisibleShots() } }
+    }
     @Published private(set) var pendingTextCount = 0
     private var configuration: Configuration
     private var watcher: FolderWatcher?
@@ -690,14 +704,15 @@ final class ScreenshotStore: ObservableObject {
 
     // MARK: Search
 
-    /// The screenshots on the line, filtered by the search query when one is entered.
-    var visibleShots: [Shot] {
-        let words = ShotSearch.words(query)
-        guard !words.isEmpty else { return shots }
-        return shots.filter { ShotSearch.matches(words, in: searchableText(for: $0)) }
-    }
+    var isFiltering: Bool { !queryWords.isEmpty }
 
-    var isFiltering: Bool { !ShotSearch.words(query).isEmpty }
+    private func refreshVisibleShots() {
+        let words = queryWords
+        let filtered =
+            words.isEmpty ? shots : shots.filter { ShotSearch.matches(words, in: searchableText(for: $0)) }
+        // Publishing an identical list would still redraw every tile on the line.
+        if filtered != visibleShots { visibleShots = filtered }
+    }
 
     func searchableText(for shot: Shot) -> String {
         ShotSearch.fold(shot.url.deletingPathExtension().lastPathComponent) + "\n"
@@ -714,7 +729,6 @@ final class ScreenshotStore: ObservableObject {
     func endSearch() {
         guard searchActive || !query.isEmpty else { return }
         searchActive = false
-        searchFocused = false
         query = ""
     }
 

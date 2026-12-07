@@ -128,6 +128,25 @@ enum FeatureChecks {
         check(store.query.isEmpty && store.visibleShots.count == 4, "Ending a search shows the whole line")
         check(ShotSearch.words("  Menú   Card ") == ["menu", "card"], "Query words are folded and split")
 
+        // The filtered line stays current as the line, the query, and recognized text change.
+        let filtering = ScreenshotStore(configuration: Configuration(), monitoring: false)
+        filtering.loadPreview(Array(all.prefix(3)))
+        check(filtering.visibleShots == Array(all.prefix(3)), "Without a query, the whole line is visible")
+        filtering.query = "receipt"
+        check(
+            filtering.visibleShots.isEmpty && filtering.isFiltering, "A query with no match hides every shot")
+        filtering.loadRecognizedText([all[1].revision: "Receipt"])
+        check(filtering.visibleShots == [all[1]], "Text recognized during a search updates the results")
+        filtering.loadPreview(all)
+        filtering.loadRecognizedText([all[1].revision: "Receipt", all[3].revision: "receipt copy"])
+        check(filtering.visibleShots == [all[1], all[3]], "New screenshots are filtered as they arrive")
+        filtering.loadPreview([all[3]])
+        check(filtering.visibleShots == [all[3]], "Screenshots that leave the line leave the results")
+        filtering.query = "   "
+        check(
+            !filtering.isFiltering && filtering.visibleShots == [all[3]],
+            "A blank query shows the whole line")
+
         // Text is read only after the first search, each screenshot once, one at a time.
         let reader = RecognizerProbe()
         let indexing = ScreenshotStore(
@@ -168,6 +187,30 @@ enum FeatureChecks {
         check(KeyCombination.toggleLine.symbols == "⌃⌥K", "Show/hide shortcut is ⌃⌥K")
         check(KeyCombination.search.symbols == "⌃⌥F", "Search shortcut is ⌃⌥F")
         check(HotKeyCenter.carbonModifiers([]) == 0, "No modifiers map to zero")
+
+        // A shortcut another app holds is named, so Kodi does not advertise one that does nothing.
+        check(ShortcutStatus.message(for: []) == nil, "No message while every shortcut works")
+        check(
+            ShortcutStatus.message(for: [.search])?.hasPrefix("⌃⌥F is already used by another app") == true,
+            "One unavailable shortcut is named")
+        check(
+            ShortcutStatus.message(for: [.toggleLine, .search])?
+                .hasPrefix("⌃⌥K and ⌃⌥F are already used") == true,
+            "Both unavailable shortcuts are named")
+        check(GlobalShortcut.toggleLine.combination == .toggleLine, "⌃⌥K shows or hides the line")
+        check(GlobalShortcut.search.combination == .search, "⌃⌥F searches")
+
+        // A burst of pointer events runs one pointer check, and later movement runs another.
+        let pointerChecks = CallCounter()
+        let coalescer = PointerCoalescer { pointerChecks.increment() }
+        for _ in 0..<500 { coalescer.signal() }
+        check(pointerChecks.value == 0, "Pointer checks run on a later run loop turn, not inside the event")
+        try await Task.sleep(for: .milliseconds(30))
+        check(pointerChecks.value == 1, "A burst of 500 pointer events runs one pointer check")
+        // Signal from many threads at once while the main thread is busy until all signals are sent.
+        DispatchQueue.concurrentPerform(iterations: 200) { _ in coalescer.signal() }
+        try await Task.sleep(for: .milliseconds(30))
+        check(pointerChecks.value == 2, "Events from other threads are coalesced too")
 
         // Line keys: exact modifier matching, so ⌘⌥C or ⇧Space never trigger a line action.
         let copyKey = KeyCombination.copy.keyCode
@@ -252,4 +295,12 @@ final class RecognizerProbe: @unchecked Sendable {
         lock.withLock { active -= 1 }
         return "probe \(shot.url.lastPathComponent)"
     }
+}
+
+/// A thread-safe call counter for checks that run work on the main queue.
+final class CallCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func increment() { lock.withLock { count += 1 } }
 }

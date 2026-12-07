@@ -111,6 +111,40 @@ struct KeyCombination: Equatable, Sendable {
     }
 }
 
+/// The two shortcuts that work from any app, registered through `HotKeyCenter`.
+enum GlobalShortcut: CaseIterable, Sendable {
+    case toggleLine, search
+
+    var combination: KeyCombination {
+        switch self {
+        case .toggleLine: return .toggleLine
+        case .search: return .search
+        }
+    }
+}
+
+/// Which global shortcuts could not be registered because another app already uses them, so
+/// Settings and the menu can say so instead of advertising a shortcut that does nothing.
+@MainActor
+final class ShortcutStatus: ObservableObject {
+    @Published var unavailable: [GlobalShortcut] = []
+
+    var message: String? { Self.message(for: unavailable) }
+
+    nonisolated static func message(for unavailable: [GlobalShortcut]) -> String? {
+        let names = unavailable.map(\.combination.symbols).joined(separator: " and ")
+        switch unavailable.count {
+        case 0: return nil
+        case 1:
+            return "\(names) is already used by another app, so it doesn’t work in Kodi. "
+                + "Quit that app or change its shortcut, then choose Try again."
+        default:
+            return "\(names) are already used by other apps, so they don’t work in Kodi. "
+                + "Quit those apps or change their shortcuts, then choose Try again."
+        }
+    }
+}
+
 /// Keys that act on the line. They are handled only for key events delivered to Kodi's own panel,
 /// which happens after a click on the line or ⌃⌥F, so keys typed in other apps are never taken.
 enum LineKey: CaseIterable, Sendable {

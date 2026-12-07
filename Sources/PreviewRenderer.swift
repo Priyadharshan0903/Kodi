@@ -41,9 +41,10 @@ enum PreviewRenderer {
             ShelfView(preferences: preferences, store: store, state: state)
                 .frame(width: 940, height: state.fullHeight),
             size: NSSize(width: 940, height: state.fullHeight))
+        let settings = SettingsView(
+            preferences: preferences, store: store, lineState: state, shortcuts: ShortcutStatus())
         let settingsWindow = host(
-            SettingsView(preferences: preferences, store: store, lineState: state)
-                .frame(width: 940, height: 760), size: NSSize(width: 940, height: 760))
+            settings.frame(width: 940, height: 760), size: NSSize(width: 940, height: 760))
         settingsWindow.appearance = NSAppearance(named: .aqua)
         windows = [shelfWindow, settingsWindow]
         // Give asynchronous thumbnails and native layout a turn on the run loop.

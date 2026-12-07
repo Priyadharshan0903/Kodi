@@ -4,6 +4,7 @@ import CoreServices
 import Quartz
 import ServiceManagement
 import SwiftUI
+import os
 
 final class ShelfPanel: NSPanel {
     var reverseHorizontalScrolling = false
@@ -42,13 +43,42 @@ final class FirstClickView<V: View>: NSHostingView<V> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// Collapses a burst of signals into one main-thread action per run loop turn. Mouse monitors fire
+/// for every pointer movement anywhere on screen, often hundreds of times a second; the pointer
+/// check needs to run once for the latest position, not once per event. `signal()` is safe from any
+/// thread and allocates nothing while an action is already pending.
+final class PointerCoalescer: Sendable {
+    private let pending = OSAllocatedUnfairLock(initialState: false)
+    private let action: @MainActor @Sendable () -> Void
+
+    init(_ action: @escaping @MainActor @Sendable () -> Void) {
+        self.action = action
+    }
+
+    func signal() {
+        let schedule = pending.withLock { pending -> Bool in
+            guard !pending else { return false }
+            pending = true
+            return true
+        }
+        guard schedule else { return }
+        DispatchQueue.main.async { [self] in
+            // Clear first, so movement during the action schedules one more check.
+            pending.withLock { $0 = false }
+            MainActor.assumeIsolated { action() }
+        }
+    }
+}
+
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     let preferences = Preferences()
     lazy var store = ScreenshotStore(configuration: preferences.configuration)
     let state = LineState()
-    private var panel: ShelfPanel!
-    private var statusItem: NSStatusItem!
+    /// The line's window. It exists for the controller's whole life, so nothing needs to check it
+    /// for nil; its content view is attached once the app has finished launching.
+    private let panel = AppController.makePanel()
+    private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     private var subscription: AnyCancellable?
     private var undoLayoutSubscription: AnyCancellable?
@@ -58,6 +88,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var hoverFallback: Timer?
+    private lazy var pointerUpdates = PointerCoalescer { [weak self] in self?.updatePointer() }
     private var progress: CGFloat = 0
     // Keeps preview data refreshed without pinning the desktop clothesline open.
     private var settingsOpen = false
@@ -68,8 +99,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var revealedDisplayID: String?
     private let quickLook = QuickLookController()
     private let sharing = ShareController()
-    private var globalShortcutIDs: [UInt32] = []
-    private var globalShortcutsRegistered = false
+    private var globalShortcutIDs: [GlobalShortcut: UInt32] = [:]
+    let shortcutStatus = ShortcutStatus()
     private var keyMonitor: Any?
     /// A line shown with the keyboard shortcut stays down until the pointer visits it, or briefly.
     private var revealedByShortcut = false
@@ -92,17 +123,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         where application.processIdentifier != ProcessInfo.processInfo.processIdentifier {
             application.terminate()
         }
-        panel = ShelfPanel(
-            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
-            defer: false)
-        panel.title = "Kodi Clothesline"
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.acceptsMouseMovedEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let hosting = FirstClickView(
             rootView: ShelfView(
                 preferences: preferences, store: store, state: state,
@@ -150,28 +170,48 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         if result == noErr {
             UserDefaults.standard.set(version, forKey: key)
         } else {
-            NSLog("Kodi: application registration refresh failed (%d)", result)
+            Log.app.error("Launch Services registration refresh failed: \(result, privacy: .public)")
         }
+    }
+
+    private static func makePanel() -> ShelfPanel {
+        let panel = ShelfPanel(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+            defer: false)
+        panel.title = "Kodi Clothesline"
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.acceptsMouseMovedEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        return panel
     }
 
     private func makeMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let icon = NSApp.applicationIconImage?.copy() as? NSImage {
             icon.size = NSSize(width: 18, height: 18)
-            statusItem.button?.image = icon
+            item.button?.image = icon
         } else {
-            statusItem.button?.title = "Kodi"
+            item.button?.title = "Kodi"
         }
-        statusItem.button?.setAccessibilityLabel("Kodi")
-        statusItem.button?.toolTip = "Kodi · Click for clothesline controls"
+        item.button?.setAccessibilityLabel("Kodi")
+        item.button?.toolTip = "Kodi · Click for clothesline controls"
         let menu = NSMenu()
         menu.delegate = self
         populate(menu)
-        statusItem.menu = menu
+        item.menu = menu
+        statusItem = item
     }
 
     /// The menu is rebuilt each time it opens, so checkmarks always reflect the current settings.
-    func menuNeedsUpdate(_ menu: NSMenu) { populate(menu) }
+    /// A shortcut another app held earlier may be free now, so registration is retried first.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        registerGlobalShortcuts()
+        populate(menu)
+    }
 
     private func populate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -189,10 +229,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         }
         let toggleItem = add(state.expanded ? "Hide clothesline" : "Show clothesline", #selector(toggle), "k")
         let searchItem = add("Search screenshots…", #selector(searchAction), "f")
-        if configuration.globalShortcuts {
-            toggleItem.keyEquivalentModifierMask = [.control, .option]
-            searchItem.keyEquivalentModifierMask = [.control, .option]
-        }
+        // Show ⌃⌥ only for shortcuts that are registered; a taken one would do nothing from other apps.
+        let anywhere: NSEvent.ModifierFlags = [.control, .option]
+        if globalShortcutIDs[.toggleLine] != nil { toggleItem.keyEquivalentModifierMask = anywhere }
+        if globalShortcutIDs[.search] != nil { searchItem.keyEquivalentModifierMask = anywhere }
         if store.canUndo {
             add("Undo Move to Trash", #selector(undoAction))
         }
@@ -209,7 +249,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         let look = NSMenuItem(title: "Look", action: nil, keyEquivalent: "")
         let lookMenu = NSMenu(title: "Look")
         for preset in AppearancePreset.allCases {
-            let item = add(preset.rawValue, #selector(applyPresetAction(_:)), to: lookMenu)
+            let item = add(preset.title, #selector(applyPresetAction(_:)), to: lookMenu)
             item.representedObject = preset.rawValue
         }
         look.submenu = lookMenu
@@ -218,7 +258,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         let clickMenu = NSMenu(title: "When clicking a screenshot")
         for action in ClickAction.allCases {
             let item = add(
-                action.rawValue, #selector(setClickAction(_:)),
+                action.title, #selector(setClickAction(_:)),
                 checked: configuration.clickAction == action ? .on : .off, to: clickMenu)
             item.representedObject = action.rawValue
         }
@@ -226,6 +266,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         menu.addItem(click)
         menu.addItem(.separator())
         add("Keyboard shortcuts", #selector(toggleGlobalShortcuts), checked: configuration.globalShortcuts ? .on : .off)
+        if configuration.globalShortcuts, !shortcutStatus.unavailable.isEmpty {
+            let symbols = shortcutStatus.unavailable.map(\.combination.symbols).joined(separator: ", ")
+            let note = NSMenuItem(title: "\(symbols) in use by another app", action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            note.toolTip =
+                "Quit the other app or change its shortcut. Kodi tries again each time you open this menu."
+            menu.addItem(note)
+        }
         add("Open at login", #selector(toggleOpenAtLogin), checked: loginState)
         add("Settings…", #selector(settingsAction), ",")
         menu.addItem(.separator())
@@ -264,7 +312,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
                 try SMAppService.mainApp.register()
             }
         } catch {
-            NSLog("Kodi: could not change Open at login: %@", error.localizedDescription)
+            Log.app.error("Could not change Open at login: \(error.localizedDescription, privacy: .private)")
             let alert = NSAlert()
             alert.messageText = "Couldn’t change Open at login"
             alert.informativeText =
@@ -276,16 +324,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private func installHoverMonitoring() {
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
         // Mouse-only monitoring does not request keyboard monitoring or Accessibility access.
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.updatePointer() }
-        }
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
-            Task { @MainActor [weak self] in self?.updatePointer() }
+        let pointerUpdates = pointerUpdates
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { _ in pointerUpdates.signal() }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { event in
+            pointerUpdates.signal()
             return event
         }
         if globalMonitor == nil {
-            hoverFallback = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
-                Task { @MainActor [weak self] in self?.updatePointer() }
+            hoverFallback = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { _ in
+                pointerUpdates.signal()
             }
         }
     }
@@ -310,7 +357,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     }
 
     private func updatePointer() {
-        guard panel != nil else { return }
         let pointer = NSEvent.mouseLocation
         let target = revealDisplay(at: pointer)
         if target == nil { hoverSuppressed = false }
@@ -401,7 +447,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     @objc private func quit() { NSApplication.shared.terminate(nil) }
 
     func setExpanded(_ expanded: Bool, animated: Bool = true) {
-        guard panel != nil else { return }
         hiddenWork?.cancel()
         hiddenWork = nil
         cancelHover()
@@ -490,6 +535,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     }
 
     func showSettings() {
+        registerGlobalShortcuts()
         hiddenWork?.cancel()
         hiddenWork = nil
         settingsOpen = true
@@ -503,8 +549,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             window.title = "Kodi Settings"
             window.contentView = NSHostingView(
                 rootView: SettingsView(
-                    preferences: preferences, store: store, lineState: state, chooseFolder: chooseFolder,
-                    toggleClothesline: { [weak self] in self?.toggle() }))
+                    preferences: preferences, store: store, lineState: state, shortcuts: shortcutStatus,
+                    chooseFolder: chooseFolder, toggleClothesline: { [weak self] in self?.toggle() },
+                    retryShortcuts: { [weak self] in self?.registerGlobalShortcuts() }))
             window.minSize = NSSize(width: 900, height: 680)
             window.appearance = NSAppearance(named: .aqua)
             window.isReleasedWhenClosed = false
@@ -629,25 +676,35 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
 
     // MARK: Keyboard shortcuts
 
+    /// Registers each enabled global shortcut that is not registered yet, or removes them all when
+    /// turned off. Safe to call often: a shortcut another app held earlier is retried, a registered
+    /// one is left alone, and `shortcutStatus` always names the ones that are unavailable.
     private func registerGlobalShortcuts() {
-        let wanted = preferences.configuration.globalShortcuts
-        guard wanted != globalShortcutsRegistered else { return }
-        for identifier in globalShortcutIDs { HotKeyCenter.shared.unregister(identifier) }
-        globalShortcutIDs = []
-        globalShortcutsRegistered = wanted
-        guard wanted else { return }
-        let bindings: [(KeyCombination, () -> Void)] = [
-            (.toggleLine, { [weak self] in self?.toggleFromShortcut() }),
-            (.search, { [weak self] in self?.beginSearch() }),
-        ]
-        for (combination, action) in bindings {
-            if let identifier = HotKeyCenter.shared.register(
-                keyCode: combination.keyCode, modifiers: combination.modifiers, action: action)
-            {
-                globalShortcutIDs.append(identifier)
-            } else {
-                NSLog("Kodi: %@ is in use by another app", combination.symbols)
-            }
+        guard preferences.configuration.globalShortcuts else {
+            for identifier in globalShortcutIDs.values { HotKeyCenter.shared.unregister(identifier) }
+            globalShortcutIDs = [:]
+            if !shortcutStatus.unavailable.isEmpty { shortcutStatus.unavailable = [] }
+            return
+        }
+        for shortcut in GlobalShortcut.allCases where globalShortcutIDs[shortcut] == nil {
+            let combination = shortcut.combination
+            globalShortcutIDs[shortcut] = HotKeyCenter.shared.register(
+                keyCode: combination.keyCode, modifiers: combination.modifiers
+            ) { [weak self] in self?.performGlobalShortcut(shortcut) }
+        }
+        let unavailable = GlobalShortcut.allCases.filter { globalShortcutIDs[$0] == nil }
+        guard unavailable != shortcutStatus.unavailable else { return }
+        for shortcut in unavailable where !shortcutStatus.unavailable.contains(shortcut) {
+            Log.shortcuts.notice(
+                "\(shortcut.combination.symbols, privacy: .public) is in use by another app")
+        }
+        shortcutStatus.unavailable = unavailable
+    }
+
+    private func performGlobalShortcut(_ shortcut: GlobalShortcut) {
+        switch shortcut {
+        case .toggleLine: toggleFromShortcut()
+        case .search: beginSearch()
         }
     }
 
@@ -663,7 +720,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
 
     /// Returns true when the event was a line key that Kodi consumed.
     private func handleLineKey(_ event: NSEvent) -> Bool {
-        guard let panel, event.window === panel, panel.isKeyWindow, state.expanded, !state.transitioning,
+        guard event.window === panel, panel.isKeyWindow, state.expanded, !state.transitioning,
             !(panel.firstResponder is NSText),
             let key = LineKey.matching(keyCode: Int(event.keyCode), modifiers: event.modifierFlags),
             store.canPerform(key)

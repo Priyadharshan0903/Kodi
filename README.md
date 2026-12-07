@@ -55,7 +55,7 @@ Press ⌃⌥F, or hover the line and click the magnifying glass, then type. The 
 | ⌘A | Select every screenshot on the line |
 | Escape | Clear the selection or close the search |
 
-The two global shortcuts can be turned off under Behavior › Keyboard or from the 🧺 menu. They use the Carbon hot key API, so no Accessibility or Input Monitoring permission is needed.
+The two global shortcuts can be turned off under Behavior › Keyboard or from the 🧺 menu. They use the Carbon hot key API, so no Accessibility or Input Monitoring permission is needed. If another app already uses one of them, Settings and the Kodi menu say which; free it in that app, then choose **Try again** in Settings or reopen the menu.
 
 The other shortcuts work only while the line has keyboard focus: click the line (for example, ⌘-click to select a screenshot) or press ⌃⌥F. Kodi never registers them system-wide, so keys you type in other apps, including Space, Delete, ⌘A, ⌘C, and ⌘Z, always go to those apps, even with the pointer resting on the line. The search field keeps its own typing.
 
@@ -87,7 +87,7 @@ Reveal uses mouse-only local/global event monitoring. No keyboard event capture,
 
 ## Source and migration
 
-`Kodi.swift` is the entry point. `Sources/` contains preferences, discovery/caching, native clothesline control, SwiftUI views, the original peg, and a developer preview renderer. Preferences use `local.kodi`, key `kodi.configuration.v2`.
+`Kodi.swift` is the entry point. `Sources/` contains preferences, discovery/caching, native clothesline control, SwiftUI views, the original peg, and a developer preview renderer. Preferences use `local.kodi`, key `kodi.configuration.v2`. Choices are saved as stable keys (for example `rim` or `copyImage`), separate from the labels shown in Settings, so labels can be reworded without resetting anyone's settings. Labels saved by earlier versions still load and are re-saved as keys on the next launch.
 
 Preferences from the earlier drawer layout migrate automatically to the top-hover clothesline. The selected folder, display, sorting, and collection limit are preserved. The one-time migration marker is `kodi.topClothesline.v1`.
 
