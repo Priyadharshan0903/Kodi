@@ -86,6 +86,8 @@ struct Configuration: Codable, Equatable, Sendable {
     var customFolder = ""
     var includeAllImages = false
     var clickAction: ClickAction = .open
+    /// ⌃⌥K shows or hides the line and ⌃⌥F searches it, from any app.
+    var globalShortcuts = true
 
     init() {}
 
@@ -96,7 +98,7 @@ struct Configuration: Codable, Equatable, Sendable {
         case verticalPosition, screenID, keepOnTop, autoHide, hideDelay
         case hoverWidthScale, revealOnIconHover
         case revealOnHover, startFolded, animate, maximumShots, sortOrder, reverseHorizontalScrolling
-        case customFolder, includeAllImages, clickAction
+        case customFolder, includeAllImages, clickAction, globalShortcuts
     }
 
     init(from decoder: Decoder) throws {
@@ -136,6 +138,7 @@ struct Configuration: Codable, Equatable, Sendable {
         customFolder = value(.customFolder, fallback: customFolder)
         includeAllImages = value(.includeAllImages, fallback: includeAllImages)
         clickAction = value(.clickAction, fallback: clickAction)
+        globalShortcuts = value(.globalShortcuts, fallback: globalShortcuts)
         sanitize()
     }
 

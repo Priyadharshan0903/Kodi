@@ -31,3 +31,13 @@ The basket glyph is used in the menu bar, Settings, and the bundled application 
 `ScreenshotFile.swift` owns descriptor-based reads, revision checks, byte/pixel limits, image type validation, and PNG clipboard preparation. `ScreenshotStore` coordinates these operations and reports errors; SwiftUI tiles receive action handlers instead of performing filesystem or clipboard work. Only one explicit screenshot action runs at a time, while thumbnail decoding uses its own two-worker queue.
 
 `Preferences` validates updates before saving. Its decoder recovers missing or invalid fields independently to preserve unrelated settings across versions. A small storage interface lets tests and the preview renderer use memory-backed preferences. The preview has its own application delegate and fixture source, so it never constructs the normal app controller or monitors the screenshot folder. Visibility-driven refresh tasks and directory watchers stop when the store shuts down.
+
+## Pins, selection, search, and shortcuts
+
+Pins are stored as file paths under `kodi.pins.v1`, separate from the appearance configuration. The scanner places pinned screenshots first and applies the display limit only to the rest. Pins for files that disappear from the scanned folder are forgotten; Undo restores a pin together with its file.
+
+Selection, hover, search, and the undo stack live in `ScreenshotStore`. Tiles receive the pinned and selected sets and action handlers, so they stay free of file and clipboard work. Moving to Trash uses `NSWorkspace.recycle`, and Undo moves the most recent batch back from the Trash locations it reported, refusing to overwrite a file that has taken the original name.
+
+Search folds case, accents, and width, and requires every query word. Text recognition runs one screenshot at a time on a utility task with Vision's accurate recognizer on a downsampled copy, keyed by file revision so edits are read again.
+
+`HotKeyCenter` wraps Carbon hot keys. The global show/hide and search shortcuts are registered while enabled. Line shortcuts (Space, Delete, ⌘C, ⌘Z, ⌘A, Escape) are registered only while the pointer is on the visible line and recently moved, or while the line is key, and are released while the search field has focus. Quick Look uses the shared `QLPreviewPanel` with the app delegate as its controller; Share uses `NSSharingServicePicker` anchored to a small invisible window at the pointer.

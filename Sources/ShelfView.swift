@@ -14,6 +14,9 @@ struct ShelfActions {
     var fold: () -> Void = {}
     var chooseFolder: () -> Void = {}
     var interaction: (Bool) -> Void = { _ in }
+    var search: () -> Void = {}
+    var share: ([Shot]) -> Void = { _ in }
+    var quickLook: (Shot) -> Void = { _ in }
 }
 
 /// Nothing encloses the line: only the wire, attachments, and screenshots are drawn.
@@ -41,13 +44,12 @@ struct ShelfBody: View {
     let configuration: Configuration
     @ObservedObject var store: ScreenshotStore
     var actions = ShelfActions()
+    @FocusState private var searchFieldFocused: Bool
+    @State private var hovering = false
     var body: some View {
+        let visible = store.visibleShots
         ZStack(alignment: .topLeading) {
-            ScreenshotStrip(
-                configuration: configuration, shots: store.shots,
-                handlers: ShotActionHandlers(
-                    copiedID: store.copiedID, perform: { store.perform($0, action: $1) },
-                    drag: store.dragProvider, trash: store.trash))
+            ScreenshotStrip(configuration: configuration, shots: visible, handlers: handlers)
             if let error = store.error {
                 message {
                     Text(error).font(.system(size: 12)).lineLimit(3)
@@ -57,9 +59,16 @@ struct ShelfBody: View {
                         Button("Hide", action: actions.fold)
                     }
                 }
-            } else if store.shots.isEmpty {
+            } else if visible.isEmpty {
                 message {
-                    if store.loading {
+                    if store.isFiltering {
+                        Text("No screenshots match “\(store.query)”.")
+                        if store.pendingTextCount > 0 {
+                            Text("Still reading text in \(store.pendingTextCount) screenshots…")
+                                .foregroundStyle(.secondary)
+                        }
+                        Button("Clear search") { store.endSearch() }
+                    } else if store.loading {
                         Text("Finding screenshots…")
                     } else {
                         Text("Your next screenshot will hang here.")
@@ -68,13 +77,121 @@ struct ShelfBody: View {
                 }
             }
         }
+        .overlay(alignment: .bottomLeading) {
+            HStack(spacing: 8) {
+                searchControl
+                notice
+            }
+            .padding(.leading, 16).padding(.bottom, 6)
+            .animation(.easeOut(duration: 0.18), value: store.undoNotice)
+        }
         .contextMenu {
+            Button("Search screenshots…", action: actions.search)
+            if !store.shots.isEmpty {
+                Button("Select all") { store.selectAll() }
+            }
+            if !store.selection.isEmpty {
+                Button("Clear selection") { store.clearSelection() }
+            }
+            if store.canUndo {
+                Button("Undo Move to Trash") { store.undoTrash() }
+            }
+            Divider()
             Button("Settings…", action: actions.settings)
             Button("Open screenshot folder") { NSWorkspace.shared.open(store.folder) }
             Button("Hide clothesline", action: actions.fold)
         }
-        .onHover(perform: actions.interaction)
+        .onHover { inside in
+            hovering = inside
+            actions.interaction(inside)
+        }
+        .onChange(of: store.searchRequest) {
+            searchFieldFocused = true
+        }
+        .onChange(of: searchFieldFocused) { _, focused in
+            store.searchFocused = focused
+        }
     }
+
+    private var handlers: ShotActionHandlers {
+        ShotActionHandlers(
+            copiedID: store.copiedID, pinned: store.pinned, selection: store.selection,
+            perform: { store.perform($0, action: $1) },
+            click: { shot in
+                store.click(
+                    shot, action: configuration.clickAction.shotAction, modifiers: NSEvent.modifierFlags)
+            },
+            drag: store.dragProvider,
+            trash: { store.trash([$0]) },
+            trashTargets: { store.trash(store.targets(for: $0)) },
+            copyTargets: { store.copy(store.targets(for: $0)) },
+            setPinned: { store.setPinned(store.targets(for: $0), $1) },
+            share: { actions.share(store.targets(for: $0)) },
+            quickLook: { actions.quickLook($0) },
+            toggleSelection: { store.select($0, extend: false) },
+            hover: { store.hover($0, inside: $1) })
+    }
+
+    @ViewBuilder private var searchControl: some View {
+        if store.searchActive {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search text in screenshots", text: $store.query)
+                    .textFieldStyle(.plain)
+                    .frame(width: 220)
+                    .focused($searchFieldFocused)
+                    .task { searchFieldFocused = true }
+                    .onSubmit {
+                        if let first = store.visibleShots.first { actions.quickLook(first) }
+                    }
+                    .onExitCommand { store.endSearch() }
+                    .accessibilityLabel("Search screenshots")
+                if store.pendingTextCount > 0 {
+                    ProgressView().controlSize(.small)
+                        .help("Reading text in \(store.pendingTextCount) screenshots")
+                } else if store.isFiltering {
+                    Text("\(store.visibleShots.count)").monospacedDigit().foregroundStyle(.secondary)
+                        .accessibilityLabel("\(store.visibleShots.count) matches")
+                }
+                Button {
+                    store.endSearch()
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain).help("Close search").accessibilityLabel("Close search")
+            }
+            .font(.system(size: 12))
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(.regularMaterial, in: Capsule())
+        } else if hovering && !store.shots.isEmpty {
+            Button(action: actions.search) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 26, height: 26)
+                    .background(.regularMaterial, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Search text in screenshots (⌃⌥F)")
+            .accessibilityLabel("Search screenshots")
+        }
+    }
+
+    @ViewBuilder private var notice: some View {
+        if let text = store.undoNotice, store.canUndo {
+            HStack(spacing: 10) {
+                Image(systemName: "trash").foregroundStyle(.secondary)
+                Text(text).lineLimit(1).truncationMode(.middle)
+                Button("Undo") { store.undoTrash() }
+                    .help("Put back (⌘Z with the pointer on the line)")
+            }
+            .font(.system(size: 12))
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(maxWidth: 440)
+            .background(.regularMaterial, in: Capsule())
+            .transition(.opacity)
+        }
+    }
+
     private func message<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8, content: content)
             .font(.system(size: 13)).padding(12)
@@ -237,6 +354,34 @@ struct ScreenshotCard: View {
                             .transition(.opacity.combined(with: .scale(scale: 0.7)))
                         }
                     }
+                    .overlay(alignment: .topTrailing) {
+                        if handlers.isPinned(shot) {
+                            Image(systemName: "pin.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white)
+                                .rotationEffect(.degrees(45))
+                                .frame(width: 20, height: 20)
+                                .background(Circle().fill(Color(red: 0.86, green: 0.42, blue: 0.16)))
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.7), lineWidth: 1))
+                                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                                .padding(5)
+                                .help("Pinned: stays on the line")
+                                .accessibilityLabel("Pinned")
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if handlers.isSelected(shot) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 18))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Color.accentColor)
+                                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                                .padding(5)
+                                .accessibilityLabel("Selected")
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .padding(.top, configuration.attachmentHeight)
                 Attachment(style: configuration.attachment, scale: configuration.clipScale)
                     .offset(y: -5).allowsHitTesting(false)
@@ -254,7 +399,10 @@ struct ScreenshotCard: View {
         )
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: hovered)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: handlers.copiedID)
-        .onHover { hovered = $0 }
+        .onHover { inside in
+            hovered = inside
+            handlers.hover(shot, inside)
+        }
         .onAppear {
             if let cached = service.cachedThumbnail(forKey: key) {
                 thumbnail = cached
@@ -284,7 +432,11 @@ struct ScreenshotCard: View {
         let imageShape = RoundedRectangle(cornerRadius: max(0, radius - configuration.frameInset), style: .continuous)
         let outerShape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return Button {
-            handlers.perform(shot, configuration.clickAction.shotAction)
+            if let click = handlers.click {
+                click(shot)
+            } else {
+                handlers.perform(shot, configuration.clickAction.shotAction)
+            }
         } label: {
             ZStack(alignment: .top) {
                 if let image {
@@ -329,6 +481,13 @@ struct ScreenshotCard: View {
             .shadow(color: .black.opacity(configuration.shadow), radius: 11, y: 6)
             .contentShape(Rectangle())
             .overlay {
+                if handlers.isSelected(shot) {
+                    RoundedRectangle(cornerRadius: radius + 3, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .padding(-3)
+                }
+            }
+            .overlay {
                 if handlers.copiedID == shot.url {
                     Label("Copied", systemImage: "checkmark")
                         .font(.system(size: 12, weight: .semibold))
@@ -346,18 +505,59 @@ struct ScreenshotCard: View {
             "\(configuration.clickAction == .open ? "Open" : configuration.clickAction.rawValue) \(shot.url.lastPathComponent)"
         )
         .accessibilityAction(named: "Move to Trash") { handlers.trash(shot) }
+        .accessibilityAction(named: pinActionName) {
+            handlers.setPinned?(shot, !handlers.isPinned(shot))
+        }
+        .accessibilityAddTraits(handlers.isSelected(shot) ? .isSelected : [])
         .help(shot.url.lastPathComponent)
         .onDrag {
             guard image != nil else { return NSItemProvider() }
             return handlers.drag(shot)
         }
-        .contextMenu {
-            Button("Open") { handlers.perform(shot, .open) }
-            Button("Show in Finder") { handlers.perform(shot, .reveal) }
+        .contextMenu { menu }
+    }
+
+    private var pinActionName: String { handlers.isPinned(shot) ? "Unpin" : "Pin" }
+
+    @ViewBuilder private var menu: some View {
+        let count = handlers.targetCount(shot)
+        let several = count > 1
+        Button("Open") { handlers.perform(shot, .open) }
+        if let quickLook = handlers.quickLook {
+            Button("Quick Look") { quickLook(shot) }
+        }
+        Button("Show in Finder") { handlers.perform(shot, .reveal) }
+        if several, let copyTargets = handlers.copyTargets {
+            Button("Copy \(count) files") { copyTargets(shot) }
+        } else {
             Button("Copy image") { handlers.perform(shot, .copyImage) }
             Button("Copy file") { handlers.perform(shot, .copyFile) }
+        }
+        if let share = handlers.share {
+            let shareTitle: String = several ? "Share \(count) screenshots…" : "Share…"
+            Button(shareTitle) { share(shot) }
+        }
+        if handlers.setPinned != nil || handlers.toggleSelection != nil {
             Divider()
-            Button("Move to Trash", role: .destructive) { handlers.trash(shot) }
+        }
+        if let setPinned = handlers.setPinned {
+            let pinned = handlers.isPinned(shot)
+            let verb: String = pinned ? "Unpin" : "Pin"
+            let pinTitle: String = several ? "\(verb) \(count) screenshots" : verb
+            Button(pinTitle) { setPinned(shot, !pinned) }
+        }
+        if let toggleSelection = handlers.toggleSelection {
+            let selectTitle: String = handlers.isSelected(shot) ? "Deselect" : "Select"
+            Button(selectTitle) { toggleSelection(shot) }
+        }
+        Divider()
+        let trashTitle: String = several ? "Move \(count) screenshots to Trash" : "Move to Trash"
+        Button(trashTitle, role: .destructive) {
+            if let trashTargets = handlers.trashTargets {
+                trashTargets(shot)
+            } else {
+                handlers.trash(shot)
+            }
         }
     }
 

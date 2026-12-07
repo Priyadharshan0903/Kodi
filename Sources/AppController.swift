@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import CoreServices
+import Quartz
 import ServiceManagement
 import SwiftUI
 
@@ -57,6 +58,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var animationGeneration = 0
     // Keep the open panel anchored until another display receives a deliberate reveal.
     private var revealedDisplayID: String?
+    private let quickLook = QuickLookController()
+    private let sharing = ShareController()
+    private var storeSubscription: AnyCancellable?
+    private var globalShortcutIDs: [UInt32] = []
+    private var globalShortcutsRegistered = false
+    private var lineKeyIDs: [LineKey: UInt32] = [:]
+    private var lastPointerActivity: TimeInterval = 0
+    private var lastPointerLocation = CGPoint(x: -1, y: -1)
+    private var lineKeysExpiry: DispatchWorkItem?
+    /// A line shown with the keyboard shortcut stays down until the pointer visits it, or briefly.
+    private var revealedByShortcut = false
+    private var shortcutRevealWork: DispatchWorkItem?
+    /// Line shortcuts stay armed this long after the pointer last moved, unless the line has keyboard focus.
+    private static let lineKeysIdleWindow: TimeInterval = 8
     private var screen: NSScreen? {
         let setting = preferences.configuration.screenID
         let id = setting == Configuration.pointerDisplay ? revealedDisplayID : setting
@@ -89,9 +104,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
                 preferences: preferences, store: store, state: state,
                 actions: ShelfActions(
                     settings: showSettings, fold: hideFromMenu, chooseFolder: chooseFolder,
-                    interaction: { [weak self] _ in self?.updatePointer() })))
+                    interaction: { [weak self] _ in self?.updatePointer() },
+                    search: { [weak self] in self?.beginSearch() },
+                    share: { [weak self] shots in self?.share(shots) },
+                    quickLook: { [weak self] shot in self?.showQuickLook(from: shot) })))
         hosting.sizingOptions = []
         panel.contentView = hosting
+        panel.delegate = self
         if let iconURL = Bundle.main.url(forResource: "Kodi", withExtension: "icns"),
             let icon = NSImage(contentsOf: iconURL)
         {
@@ -103,6 +122,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             for: .milliseconds(80), scheduler: RunLoop.main
         )
         .sink { [weak self] _ in self?.applyConfiguration() }
+        // Line shortcuts follow hover, selection, search, and undo state.
+        storeSubscription = store.objectWillChange.merge(with: state.objectWillChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshLineKeys() }
         NotificationCenter.default.addObserver(
             self, selector: #selector(screenChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -157,7 +180,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             (target ?? menu).addItem(item)
             return item
         }
-        add(state.expanded ? "Hide clothesline" : "Show clothesline", #selector(toggle), "k")
+        let toggleItem = add(state.expanded ? "Hide clothesline" : "Show clothesline", #selector(toggle), "k")
+        let searchItem = add("Search screenshots…", #selector(searchAction), "f")
+        if configuration.globalShortcuts {
+            toggleItem.keyEquivalentModifierMask = [.control, .option]
+            searchItem.keyEquivalentModifierMask = [.control, .option]
+        }
+        if store.canUndo {
+            add("Undo Move to Trash", #selector(undoAction))
+        }
         add("Refresh screenshots", #selector(refreshAction), "r")
         menu.addItem(.sectionHeader(title: "Screenshots"))
         add("Choose screenshot folder…", #selector(folderAction))
@@ -187,6 +218,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         click.submenu = clickMenu
         menu.addItem(click)
         menu.addItem(.separator())
+        add("Keyboard shortcuts", #selector(toggleGlobalShortcuts), checked: configuration.globalShortcuts ? .on : .off)
         add("Open at login", #selector(toggleOpenAtLogin), checked: loginState)
         add("Settings…", #selector(settingsAction), ",")
         menu.addItem(.separator())
@@ -204,6 +236,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     @objc private func toggleRevealOnHover() { preferences.configuration.revealOnHover.toggle() }
     @objc private func toggleAutoHide() { preferences.configuration.autoHide.toggle() }
     @objc private func toggleKeepOnTop() { preferences.configuration.keepOnTop.toggle() }
+    @objc private func toggleGlobalShortcuts() { preferences.configuration.globalShortcuts.toggle() }
+    @objc private func searchAction() { beginSearch() }
+    @objc private func undoAction() { store.undoTrash() }
     @objc private func applyPresetAction(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String, let preset = AppearancePreset(rawValue: name)
         else { return }
@@ -270,10 +305,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private func updatePointer() {
         guard panel != nil else { return }
         let pointer = NSEvent.mouseLocation
+        if pointer != lastPointerLocation {
+            lastPointerLocation = pointer
+            lastPointerActivity = ProcessInfo.processInfo.systemUptime
+        }
+        defer { refreshLineKeys() }
         let target = revealDisplay(at: pointer)
         if target == nil { hoverSuppressed = false }
         if state.expanded, let screen {
             let frame = ClotheslineGeometry.frame(in: screen.visibleFrame, configuration: preferences.configuration)
+            if revealedByShortcut, frame.contains(pointer) {
+                revealedByShortcut = false
+                shortcutRevealWork?.cancel()
+                shortcutRevealWork = nil
+            }
             if ClotheslineGeometry.shouldStayOpen(
                 pointer: pointer, line: frame, screen: screen.frame)
                 || target != nil
@@ -318,6 +363,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             preferences.configuration.keepOnTop
             ? .floating : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         place()
+        registerGlobalShortcuts()
         hiddenWork?.cancel()
         hiddenWork = nil
         cancelHover()
@@ -367,6 +413,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         let target: CGFloat = expanded ? 1 : 0
         state.expanded = expanded
         state.transitioning = true
+        if !expanded {
+            store.endSearch()
+            store.clearSelection()
+            revealedByShortcut = false
+            shortcutRevealWork?.cancel()
+            shortcutRevealWork = nil
+        }
         store.setVisible(expanded || settingsOpen)
         if expanded {
             panel.ignoresMouseEvents = false
@@ -405,7 +458,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     }
     private func scheduleHideIfNeeded() {
         guard hiddenWork == nil, preferences.configuration.autoHide, state.expanded,
-            !choosingFolder,
+            !choosingFolder, !store.searchActive, !sharing.isOpen, !quickLook.isVisible, !revealedByShortcut,
             let screen, let frame = lineFrame
         else { return }
         let point = NSEvent.mouseLocation
@@ -417,7 +470,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.hiddenWork = nil
-            guard !self.choosingFolder else { return }
+            guard !self.choosingFolder, !self.store.searchActive, !self.sharing.isOpen else { return }
             if NSEvent.pressedMouseButtons != 0 || RunLoop.current.currentMode == .eventTracking {
                 self.scheduleHideIfNeeded()
                 return
@@ -460,6 +513,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         settingsWindow?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
+    func windowDidResignKey(_ notification: Notification) {
+        // Clicking elsewhere closes an empty search, so the line can tuck away again.
+        guard let window = notification.object as? NSWindow, window === panel, store.query.isEmpty else { return }
+        store.endSearch()
+        updatePointer()
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
         settingsOpen = false
@@ -487,10 +547,168 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     func applicationWillTerminate(_ notification: Notification) {
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        HotKeyCenter.shared.unregisterAll()
         store.shutdown()
         animationGeneration += 1
         hoverFallback?.invalidate()
         hiddenWork?.cancel()
         hoverWork?.cancel()
+    }
+
+    // MARK: Search, Quick Look, and Share
+
+    private func toggleFromShortcut() {
+        if state.expanded {
+            hideFromMenu()
+            return
+        }
+        hoverSuppressed = false
+        revealedByShortcut = true
+        setExpanded(true)
+        shortcutRevealWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.shortcutRevealWork = nil
+            self.revealedByShortcut = false
+            self.scheduleHideIfNeeded()
+        }
+        shortcutRevealWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+    }
+
+    func beginSearch() {
+        hoverSuppressed = false
+        if !state.expanded { setExpanded(true) }
+        store.beginSearch()
+        // The panel never activates Kodi, but it can take the keyboard for the search field.
+        panel.makeKey()
+    }
+
+    private func showQuickLook(from shot: Shot?) {
+        let list = store.selection.isEmpty ? store.visibleShots : store.selectedShots
+        guard !list.isEmpty else { return }
+        let index = shot.flatMap { target in list.firstIndex { $0.url == target.url } } ?? 0
+        quickLook.toggle(list.map(\.url), index: index)
+    }
+
+    private func share(_ shots: [Shot]) {
+        guard !shots.isEmpty else { return }
+        hiddenWork?.cancel()
+        hiddenWork = nil
+        sharing.share(shots.map(\.url), at: NSEvent.mouseLocation)
+    }
+
+    nonisolated override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    nonisolated override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            if let shared = QLPreviewPanel.shared() { quickLook.attach(shared) }
+        }
+    }
+
+    nonisolated override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            if let shared = QLPreviewPanel.shared() { quickLook.detach(shared) }
+        }
+    }
+
+    // MARK: Keyboard shortcuts
+
+    private func registerGlobalShortcuts() {
+        let wanted = preferences.configuration.globalShortcuts
+        guard wanted != globalShortcutsRegistered else { return }
+        for identifier in globalShortcutIDs { HotKeyCenter.shared.unregister(identifier) }
+        globalShortcutIDs = []
+        globalShortcutsRegistered = wanted
+        guard wanted else { return }
+        let bindings: [(KeyCombination, () -> Void)] = [
+            (.toggleLine, { [weak self] in self?.toggleFromShortcut() }),
+            (.search, { [weak self] in self?.beginSearch() }),
+        ]
+        for (combination, action) in bindings {
+            if let identifier = HotKeyCenter.shared.register(
+                keyCode: combination.keyCode, modifiers: combination.modifiers, action: action)
+            {
+                globalShortcutIDs.append(identifier)
+            } else {
+                NSLog("Kodi: %@ is in use by another app", combination.symbols)
+            }
+        }
+    }
+
+    private enum LineKey: CaseIterable {
+        case quickLook, trash, copy, undo, selectAll, escape
+
+        var combination: KeyCombination {
+            switch self {
+            case .quickLook: return .quickLook
+            case .trash: return .trash
+            case .copy: return .copy
+            case .undo: return .undo
+            case .selectAll: return .selectAll
+            case .escape: return .escape
+            }
+        }
+    }
+
+    /// Line shortcuts are borrowed only while the pointer is on the line and recently moved, or while
+    /// the line has keyboard focus, and never while you type in the search field.
+    private func refreshLineKeys() {
+        guard panel != nil else { return }
+        let wanted = wantedLineKeys()
+        for key in LineKey.allCases {
+            if wanted.contains(key) {
+                guard lineKeyIDs[key] == nil else { continue }
+                let combination = key.combination
+                lineKeyIDs[key] = HotKeyCenter.shared.register(
+                    keyCode: combination.keyCode, modifiers: combination.modifiers
+                ) { [weak self] in self?.performLineKey(key) }
+            } else if let identifier = lineKeyIDs.removeValue(forKey: key) {
+                HotKeyCenter.shared.unregister(identifier)
+            }
+        }
+        scheduleLineKeysExpiry(active: !wanted.isEmpty)
+    }
+
+    private func wantedLineKeys() -> Set<LineKey> {
+        guard state.expanded, !state.transitioning, panel.isVisible, !store.searchFocused,
+            panel.frame.contains(NSEvent.mouseLocation)
+        else { return [] }
+        let recent =
+            ProcessInfo.processInfo.systemUptime - lastPointerActivity < Self.lineKeysIdleWindow
+        guard recent || panel.isKeyWindow else { return [] }
+        var keys: Set<LineKey> = []
+        if !store.keyboardTargets.isEmpty { keys.formUnion([.quickLook, .trash, .copy]) }
+        if store.canUndo { keys.insert(.undo) }
+        if !store.selection.isEmpty || store.searchActive { keys.insert(.escape) }
+        if !store.visibleShots.isEmpty { keys.insert(.selectAll) }
+        return keys
+    }
+
+    private func scheduleLineKeysExpiry(active: Bool) {
+        lineKeysExpiry?.cancel()
+        lineKeysExpiry = nil
+        guard active else { return }
+        let work = DispatchWorkItem { [weak self] in self?.refreshLineKeys() }
+        lineKeysExpiry = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lineKeysIdleWindow + 0.1, execute: work)
+    }
+
+    private func performLineKey(_ key: LineKey) {
+        switch key {
+        case .quickLook:
+            showQuickLook(from: store.hoveredShot ?? store.selectedShots.first)
+        case .trash:
+            store.trash(store.keyboardTargets)
+        case .copy:
+            store.copy(store.keyboardTargets)
+        case .undo:
+            store.undoTrash()
+        case .selectAll:
+            store.selectAll()
+        case .escape:
+            if !store.selection.isEmpty { store.clearSelection() } else { store.endSearch() }
+        }
+        refreshLineKeys()
     }
 }

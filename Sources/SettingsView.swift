@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -21,6 +22,8 @@ struct SettingsView: View {
     @State private var showPlacement = false
     @State private var displays = NSScreen.screens
     @State private var showMotion = false
+    @State private var loginStatus = SMAppService.mainApp.status
+    @State private var loginError: String?
     private let sidebarWidth: CGFloat = 208
     private var configuration: Configuration { preferences.configuration }
 
@@ -57,6 +60,7 @@ struct SettingsView: View {
                         }.padding(.horizontal, 24).padding(.bottom, 24)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }.id(section)
+                    .onAppear { loginStatus = SMAppService.mainApp.status }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .background(paper)
@@ -235,6 +239,30 @@ struct SettingsView: View {
                 toggle("Start tucked away", isOn: $preferences.configuration.startFolded)
                 toggle("Keep above other windows", isOn: $preferences.configuration.keepOnTop)
             }
+            settingGroup("Startup") {
+                toggle(
+                    "Open at login",
+                    isOn: Binding(
+                        get: { loginStatus == .enabled || loginStatus == .requiresApproval },
+                        set: { setOpenAtLogin($0) }))
+                if loginStatus == .requiresApproval {
+                    helpText("macOS needs your approval in System Settings › General › Login Items.")
+                    Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                        .padding(.bottom, 6)
+                } else if let loginError {
+                    helpText(loginError)
+                } else {
+                    helpText("Kodi starts quietly in the menu bar after you log in, so your line is ready.")
+                }
+            }
+            settingGroup("Keyboard") {
+                toggle(
+                    "\(KeyCombination.toggleLine.symbols) shows or hides, \(KeyCombination.search.symbols) searches",
+                    isOn: $preferences.configuration.globalShortcuts)
+                helpText(
+                    "These work from any app. With the pointer on the line: Space opens Quick Look, Delete moves to Trash, ⌘C copies, ⌘Z puts back, ⌘A selects all, and Escape clears. ⌘-click or ⇧-click screenshots to select several."
+                )
+            }
             settingGroup("Browsing the line") {
                 toggle("Reverse horizontal scrolling", isOn: $preferences.configuration.reverseHorizontalScrolling)
                 helpText("Kodi follows your Mac’s scrolling direction by default. On a long clothesline, use Jump to shot to go straight to a screenshot.")
@@ -316,7 +344,15 @@ struct SettingsView: View {
                     )
                     .monospacedDigit().fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                helpText("Files in your folder are kept when you change this limit.")
+                helpText(
+                    "Files in your folder are kept when you change this limit. Pinned screenshots are always shown and don’t count toward it."
+                )
+                row("Pinned screenshots") {
+                    HStack(spacing: 12) {
+                        Text("\(store.pinned.count)").monospacedDigit().foregroundStyle(muted)
+                        Button("Unpin all") { store.unpinAll() }.disabled(store.pinned.isEmpty)
+                    }.frame(maxWidth: .infinity, alignment: .trailing)
+                }
                 Button("Refresh screenshots") { store.reload() }.padding(.top, 10)
             }
         }
@@ -352,6 +388,20 @@ struct SettingsView: View {
             content().frame(width: 244, alignment: .trailing)
         }.frame(minHeight: 34)
     }
+    private func setOpenAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            loginError = nil
+        } catch {
+            loginError = "Couldn’t change Open at login: \(error.localizedDescription) Move Kodi.app to Applications and try again."
+        }
+        loginStatus = SMAppService.mainApp.status
+    }
+
     private func helpText(_ text: String) -> some View {
         Text(text).font(.system(size: 12)).foregroundStyle(muted)
             .fixedSize(horizontal: false, vertical: true).padding(.vertical, 7)

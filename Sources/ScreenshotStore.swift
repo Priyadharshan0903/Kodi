@@ -50,14 +50,16 @@ enum ScreenshotScanner {
         else { return false }
         return value
     }
-    static func scan(folder: URL, allImages: Bool, order: SortOrder, limit: Int) throws -> [Shot] {
-        guard limit > 0 else { return [] }
+    static func scan(
+        folder: URL, allImages: Bool, order: SortOrder, limit: Int, pinned: Set<String> = []
+    ) throws -> [Shot] {
+        guard limit > 0 || !pinned.isEmpty else { return [] }
         let keys: Set<URLResourceKey> = [
             .isRegularFileKey, .creationDateKey, .contentModificationDateKey, .fileSizeKey,
         ]
         let files = try FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
-        return files.compactMap { url -> Shot? in
+        let sorted = files.compactMap { url -> Shot? in
             guard extensions.contains(url.pathExtension.lowercased()), allImages || isScreenshot(url),
                 let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
                 let version = ScreenshotFile.version(at: url), version.size <= ScreenshotFile.maximumBytes
@@ -69,7 +71,8 @@ enum ScreenshotScanner {
         }.sorted {
             if $0.date == $1.date { return $0.url.path < $1.url.path }
             return order == .newest ? $0.date > $1.date : $0.date < $1.date
-        }.prefix(max(0, limit)).map { $0 }
+        }
+        return ShotArrangement.arrange(sorted, pinned: pinned, limit: limit)
     }
 }
 
@@ -196,20 +199,49 @@ final class ScreenshotStore: ObservableObject {
     /// Set briefly after a successful copy so the tile can show a confirmation.
     @Published private(set) var copiedID: URL?
     @Published private(set) var folder: URL
+    /// Paths of pinned screenshots. Pinned shots hang first and are never pushed off by the limit.
+    @Published private(set) var pinned: Set<String>
+    @Published private(set) var selection: Set<URL> = []
+    @Published private(set) var hoveredID: URL?
+    @Published private(set) var canUndo = false
+    /// A short confirmation after moving screenshots to the Trash, with an Undo button.
+    @Published private(set) var undoNotice: String?
+    @Published private(set) var searchActive = false
+    @Published var searchFocused = false
+    /// Incremented to ask the search field to take focus.
+    @Published private(set) var searchRequest = 0
+    @Published var query = ""
+    /// Folded recognized text, keyed by screenshot revision.
+    @Published private(set) var recognizedText: [String: String] = [:]
+    @Published private(set) var pendingTextCount = 0
     private var configuration: Configuration
     private var watcher: FolderWatcher?
     private var refreshTask: Task<Void, Never>?
     private var pendingScan: Task<Void, Never>?
+    private var indexTask: Task<Void, Never>?
+    private var noticeTask: Task<Void, Never>?
     private var generation = 0
     private var actionInFlight = false
     private var scanning = false
     private var needsRescan = false
     private var isVisible = false
     private var monitoring = true
+    private var selectionAnchor: URL?
+    private var undoStack: [[TrashedShot]] = []
+    private let pinStorage: (any PreferencesStorage)?
+    static let undoLimit = 20
 
-    init(configuration: Configuration, monitoring: Bool = true) {
+    init(configuration: Configuration, monitoring: Bool = true, pinStorage: (any PreferencesStorage)? = nil) {
         self.configuration = configuration
         self.monitoring = monitoring
+        if let pinStorage {
+            self.pinStorage = pinStorage
+        } else if monitoring {
+            self.pinStorage = UserDefaults.standard
+        } else {
+            self.pinStorage = nil
+        }
+        pinned = PinStorage.load(from: self.pinStorage)
         folder = ScreenshotScanner.folder(for: configuration)
         if monitoring { watch() }
     }
@@ -225,6 +257,7 @@ final class ScreenshotStore: ObservableObject {
             folder = newFolder
             shots = []
             loading = true
+            clearSelection()
             ThumbnailService.shared.clear()
             watch()
         }
@@ -276,12 +309,18 @@ final class ScreenshotStore: ObservableObject {
         pendingScan = nil
         refreshTask?.cancel()
         refreshTask = nil
+        indexTask?.cancel()
+        indexTask = nil
+        noticeTask?.cancel()
+        noticeTask = nil
         watcher = nil
     }
 
     deinit {
         pendingScan?.cancel()
         refreshTask?.cancel()
+        indexTask?.cancel()
+        noticeTask?.cancel()
     }
 
     func reload() {
@@ -300,11 +339,12 @@ final class ScreenshotStore: ObservableObject {
         let allImages = configuration.includeAllImages
         let order = configuration.sortOrder
         let limit = configuration.maximumShots
+        let pins = pinned
         Task {
             let result = await Task.detached(priority: .utility) {
                 Result {
                     try ScreenshotScanner.scan(
-                        folder: target, allImages: allImages, order: order, limit: limit)
+                        folder: target, allImages: allImages, order: order, limit: limit, pinned: pins)
                 }
             }.value
             scanning = false
@@ -313,15 +353,42 @@ final class ScreenshotStore: ObservableObject {
                 case .success(let found):
                     if found != shots { shots = found }
                     error = nil
+                    forgetMissing(in: target)
                 case .failure(let problem):
                     shots = []
                     error = "Couldn’t read \(target.lastPathComponent): \(problem.localizedDescription)"
                 }
                 loading = false
+                tidyAfterScan()
             }
             if needsRescan && isVisible { reload() }
         }
     }
+
+    /// Drop selection, hover, and text for screenshots that are gone.
+    private func tidyAfterScan() {
+        let live = Set(shots.map(\.url))
+        if !selection.isSubset(of: live) { selection = selection.intersection(live) }
+        if let anchor = selectionAnchor, !live.contains(anchor) { selectionAnchor = nil }
+        if let hoveredID, !live.contains(hoveredID) { self.hoveredID = nil }
+        let revisions = Set(shots.map(\.revision))
+        if recognizedText.keys.contains(where: { !revisions.contains($0) }) {
+            recognizedText = recognizedText.filter { revisions.contains($0.key) }
+        }
+        indexText()
+    }
+
+    /// Pins for files that no longer exist in the scanned folder are forgotten.
+    private func forgetMissing(in scannedFolder: URL) {
+        let missing = pinned.filter { path in
+            URL(fileURLWithPath: path).deletingLastPathComponent().path == scannedFolder.path
+                && !FileManager.default.fileExists(atPath: path)
+        }
+        guard !missing.isEmpty else { return }
+        pinned.subtract(missing)
+        PinStorage.save(pinned, to: pinStorage)
+    }
+
     private func accepts(_ shot: Shot) -> Bool {
         guard shots.contains(shot), ScreenshotFile.isCurrent(shot) else {
             error = ScreenshotFileError.changed.localizedDescription
@@ -373,6 +440,37 @@ final class ScreenshotStore: ObservableObject {
         }
     }
 
+    /// A plain click runs the click action. Command-click toggles a screenshot in the selection,
+    /// Shift-click extends the selection, and a plain click while a selection exists clears it.
+    func click(_ shot: Shot, action: ShotAction, modifiers: NSEvent.ModifierFlags) {
+        if modifiers.contains(.command) || modifiers.contains(.shift) {
+            select(shot, extend: modifiers.contains(.shift))
+        } else if !selection.isEmpty {
+            clearSelection()
+        } else {
+            perform(shot, action: action)
+        }
+    }
+
+    /// Copies one screenshot as an image, or several as files.
+    func copy(_ targets: [Shot]) {
+        if targets.count == 1, let shot = targets.first {
+            perform(shot, action: .copyImage)
+            return
+        }
+        let accepted = targets.filter { shots.contains($0) && ScreenshotFile.isCurrent($0) }
+        guard !accepted.isEmpty else {
+            error = ScreenshotFileError.changed.localizedDescription
+            return
+        }
+        NSPasteboard.general.clearContents()
+        if NSPasteboard.general.writeObjects(accepted.map { $0.url as NSURL }) {
+            if let first = accepted.first { confirmCopy(first) }
+        } else {
+            error = "These files could not be copied."
+        }
+    }
+
     private func confirmCopy(_ shot: Shot) {
         copiedID = shot.url
         Task { [weak self] in
@@ -386,19 +484,230 @@ final class ScreenshotStore: ObservableObject {
         return NSItemProvider(contentsOf: shot.url) ?? NSItemProvider()
     }
 
-    func trash(_ shot: Shot) {
-        guard accepts(shot) else { return }
-        NSWorkspace.shared.recycle([shot.url]) { [weak self] _, problem in
+    // MARK: Pins
+
+    func isPinned(_ shot: Shot) -> Bool { pinned.contains(shot.url.path) }
+
+    func setPinned(_ targets: [Shot], _ value: Bool) {
+        let paths = targets.map(\.url.path)
+        guard !paths.isEmpty else { return }
+        if value { pinned.formUnion(paths) } else { pinned.subtract(paths) }
+        PinStorage.save(pinned, to: pinStorage)
+        // Rearrange at once; the next scan applies the limit again.
+        let pins = pinned
+        let pinnedShots = shots.filter { pins.contains($0.url.path) }
+        let others = shots.filter { !pins.contains($0.url.path) }
+        shots = pinnedShots + others
+        reload()
+    }
+
+    func unpinAll() {
+        guard !pinned.isEmpty else { return }
+        pinned = []
+        PinStorage.save(pinned, to: pinStorage)
+        reload()
+    }
+
+    // MARK: Selection and hover
+
+    var selectedShots: [Shot] { visibleShots.filter { selection.contains($0.url) } }
+
+    /// The screenshots an action on `shot` applies to: the whole selection when `shot` is part of it.
+    func targets(for shot: Shot) -> [Shot] {
+        selection.contains(shot.url) ? selectedShots : [shot]
+    }
+
+    func select(_ shot: Shot, extend: Bool) {
+        let order = visibleShots.map(\.url)
+        if extend, let anchor = selectionAnchor, let start = order.firstIndex(of: anchor),
+            let end = order.firstIndex(of: shot.url)
+        {
+            selection.formUnion(order[min(start, end)...max(start, end)])
+        } else {
+            if selection.contains(shot.url) { selection.remove(shot.url) } else { selection.insert(shot.url) }
+            selectionAnchor = shot.url
+        }
+    }
+
+    func selectAll() {
+        selection = Set(visibleShots.map(\.url))
+        selectionAnchor = visibleShots.first?.url
+    }
+
+    func clearSelection() {
+        if !selection.isEmpty { selection = [] }
+        selectionAnchor = nil
+    }
+
+    func hover(_ shot: Shot, inside: Bool) {
+        if inside {
+            if hoveredID != shot.url { hoveredID = shot.url }
+        } else if hoveredID == shot.url {
+            hoveredID = nil
+        }
+    }
+
+    var hoveredShot: Shot? { hoveredID.flatMap { id in visibleShots.first { $0.url == id } } }
+
+    /// What keyboard actions apply to: the selection, or else the screenshot under the pointer.
+    var keyboardTargets: [Shot] {
+        if !selection.isEmpty { return selectedShots }
+        return hoveredShot.map { [$0] } ?? []
+    }
+
+    // MARK: Trash and undo
+
+    func trash(_ shot: Shot) { trash([shot]) }
+
+    func trash(_ targets: [Shot]) {
+        let accepted = targets.filter { shots.contains($0) && ScreenshotFile.isCurrent($0) }
+        guard !accepted.isEmpty else {
+            error = ScreenshotFileError.changed.localizedDescription
+            return
+        }
+        let urls = accepted.map(\.url)
+        let pinnedPaths = pinned.intersection(urls.map(\.path))
+        NSWorkspace.shared.recycle(urls) { [weak self] moved, problem in
+            let message = problem?.localizedDescription
+            let destinations = Dictionary(
+                moved.map { ($0.key.path, $0.value) }, uniquingKeysWith: { first, _ in first })
             Task { @MainActor [weak self] in
-                if let problem {
-                    self?.error =
-                        "Couldn’t move \(shot.url.lastPathComponent) to Trash: \(problem.localizedDescription)"
-                } else {
-                    self?.reload()
-                }
+                self?.finishTrash(
+                    requested: urls, destinations: destinations, pinnedPaths: pinnedPaths, message: message)
             }
         }
     }
+
+    private func finishTrash(
+        requested: [URL], destinations: [String: URL], pinnedPaths: Set<String>, message: String?
+    ) {
+        let batch = requested.compactMap { url -> TrashedShot? in
+            guard let trashed = destinations[url.path] else { return nil }
+            return TrashedShot(original: url, trashed: trashed, wasPinned: pinnedPaths.contains(url.path))
+        }
+        if !batch.isEmpty {
+            undoStack.append(batch)
+            if undoStack.count > Self.undoLimit { undoStack.removeFirst(undoStack.count - Self.undoLimit) }
+            canUndo = true
+            let paths = Set(batch.map(\.original.path))
+            if !pinned.isDisjoint(with: paths) {
+                pinned.subtract(paths)
+                PinStorage.save(pinned, to: pinStorage)
+            }
+            selection.subtract(batch.map(\.original))
+            let gone = Set(batch.map(\.original))
+            shots.removeAll { gone.contains($0.url) }
+            showNotice(
+                batch.count == 1
+                    ? "Moved \(batch[0].original.lastPathComponent) to Trash"
+                    : "Moved \(batch.count) screenshots to Trash")
+        }
+        if let message {
+            let name = requested.count == 1 ? requested[0].lastPathComponent : "\(requested.count) screenshots"
+            error = "Couldn’t move \(name) to Trash: \(message)"
+        }
+        reload()
+    }
+
+    /// Puts the most recent batch of trashed screenshots back where they were.
+    func undoTrash() {
+        guard let batch = undoStack.popLast() else { return }
+        canUndo = !undoStack.isEmpty
+        hideNotice()
+        Task {
+            let restored = await Task.detached(priority: .userInitiated) { () -> [TrashedShot] in
+                batch.filter { item in
+                    guard !FileManager.default.fileExists(atPath: item.original.path) else { return false }
+                    do {
+                        try FileManager.default.moveItem(at: item.trashed, to: item.original)
+                        return true
+                    } catch {
+                        return false
+                    }
+                }
+            }.value
+            let repinned = restored.filter(\.wasPinned).map(\.original.path)
+            if !repinned.isEmpty {
+                pinned.formUnion(repinned)
+                PinStorage.save(pinned, to: pinStorage)
+            }
+            if restored.count < batch.count {
+                let missing = batch.filter { !restored.contains($0) }.map(\.original.lastPathComponent)
+                error =
+                    "Couldn’t put back \(missing.joined(separator: ", ")). It may have been removed from the Trash, or a file with that name already exists."
+            }
+            reload()
+        }
+    }
+
+    private func showNotice(_ text: String) {
+        undoNotice = text
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            self?.undoNotice = nil
+        }
+    }
+
+    private func hideNotice() {
+        noticeTask?.cancel()
+        noticeTask = nil
+        undoNotice = nil
+    }
+
+    // MARK: Search
+
+    /// The screenshots on the line, filtered by the search query when one is entered.
+    var visibleShots: [Shot] {
+        let words = ShotSearch.words(query)
+        guard !words.isEmpty else { return shots }
+        return shots.filter { ShotSearch.matches(words, in: searchableText(for: $0)) }
+    }
+
+    var isFiltering: Bool { !ShotSearch.words(query).isEmpty }
+
+    func searchableText(for shot: Shot) -> String {
+        ShotSearch.fold(shot.url.deletingPathExtension().lastPathComponent) + "\n"
+            + (recognizedText[shot.revision] ?? "")
+    }
+
+    func beginSearch() {
+        searchActive = true
+        searchRequest += 1
+        indexText()
+    }
+
+    func endSearch() {
+        guard searchActive || !query.isEmpty else { return }
+        searchActive = false
+        searchFocused = false
+        query = ""
+    }
+
+    /// Reads the text in screenshots that have not been read yet, one at a time in the background.
+    private func indexText() {
+        guard monitoring else { return }
+        let pending = shots.filter { recognizedText[$0.revision] == nil }
+        pendingTextCount = pending.count
+        indexTask?.cancel()
+        indexTask = nil
+        guard !pending.isEmpty else { return }
+        indexTask = Task { [weak self] in
+            for shot in pending {
+                guard !Task.isCancelled else { return }
+                let text = await Task.detached(priority: .utility) { TextRecognizer.text(in: shot) }.value
+                guard !Task.isCancelled, let self else { return }
+                self.recognizedText[shot.revision] = ShotSearch.fold(text ?? "")
+                self.pendingTextCount = max(0, self.pendingTextCount - 1)
+            }
+        }
+    }
+
+    /// Test and preview support: supplies recognized text without running text recognition.
+    func loadRecognizedText(_ values: [String: String]) {
+        recognizedText = values.mapValues(ShotSearch.fold)
+    }
+
     func loadPreview(_ values: [Shot]) {
         shots = values
         loading = false

@@ -30,9 +30,32 @@ Builds for the current Mac's architecture with a macOS 14 deployment target. Lau
 - Screenshots hang together in the center. When they fill the line, swipe horizontally or use **Jump to shot** to go directly to a filename. Kodi follows the Mac’s scrolling direction by default. Enable **Settings → Behavior → Reverse horizontal scrolling** to flip it for Kodi.
 - Click a screenshot to open it. Drag it into another app to share the file.
 - Hover a screenshot and click the × button to move it to Trash. Right-click for Open, Show in Finder, Copy image, Copy file, and Move to Trash.
+- Right-click a screenshot and choose **Pin** to keep it. Pinned screenshots hang first with an orange pin, survive relaunches, and never count toward the screenshot limit.
+- ⌘-click screenshots to select several, or ⇧-click to select a range. Right-click a selected screenshot to share, copy, pin, or trash them all. A plain click clears the selection.
+- Right-click and choose **Share…** for AirDrop, Messages, Mail, and the other services on your Mac.
+- After moving screenshots to Trash, click **Undo** in the note on the line, or press ⌘Z with the pointer on the line, to put them back.
 - Opening Settings tucks the line away. Its Show/Hide clothesline button lets you reveal or hide the live line, and normal automatic hiding still applies. You can also show/hide the line from the Kodi menu. Right-clicking an empty part of the line also offers Settings and Hide.
 
 The desktop view draws only the clothesline, pegs, and screenshots. There is no enclosing panel, title bar, footer, or edge tab. The default is a full-display curved wire, evenly spaced wooden pegs, a slim translucent rim around each screenshot, and a transparent background. Files stay in their source folder. Move to Trash uses macOS Trash and leaves recovery to Finder.
+
+## Search
+
+Press ⌃⌥F, or hover the line and click the magnifying glass, then type. Kodi reads the words in each screenshot with macOS on-device text recognition, in the background, and also matches filenames. Matching ignores case and accents, and every word you type must appear. Return opens the first match in Quick Look; Escape closes the search. Recognized text stays in memory on your Mac and is read again after a relaunch.
+
+## Keyboard
+
+| Shortcut | Action |
+|:--|:--|
+| ⌃⌥K | Show or hide the clothesline, from any app |
+| ⌃⌥F | Search the clothesline, from any app |
+| Space | Quick Look the screenshot under the pointer (or the selection) |
+| Delete | Move it, or the selection, to Trash |
+| ⌘C | Copy it as an image, or copy the selected files |
+| ⌘Z | Put back what you last moved to Trash |
+| ⌘A | Select every screenshot on the line |
+| Escape | Clear the selection or close the search |
+
+The two global shortcuts can be turned off under Behavior › Keyboard or from the 🧺 menu. The line shortcuts use the Carbon hot key API, so no Accessibility or Input Monitoring permission is needed. They are borrowed only while the pointer is on the line and has moved in the last few seconds, or while the line has keyboard focus, and never while you type in the search field, so typing in other apps is left alone.
 
 ## Customize
 
@@ -46,11 +69,11 @@ Settings keeps a scaled live preview above the scrolling controls, uses a fixed-
 
 Choose Borderless, Fine border, or Photo paper in the Frame menu for a different edge. Controls include image height, spacing, corner radius, paper border, attachment style and size, opacity, shadow, filenames, and line style/opacity. Every look floats directly on the desktop. Appearance presets preserve folder and reveal behavior preferences.
 
-Behavior includes menu-bar hover reveal, automatic hiding and delay, start tucked away, keep above windows, full-display or custom centered width, space below the menu bar, display selection, drop/retract animation, and sway. macOS Reduce Motion overrides animations. The line starts hidden. Click the Kodi icon for manual controls. Disable automatic hiding to leave it on screen.
+Behavior includes Open at login, global keyboard shortcuts, menu-bar hover reveal, automatic hiding and delay, start tucked away, keep above windows, full-display or custom centered width, space below the menu bar, display selection, drop/retract animation, and sway. macOS Reduce Motion overrides animations. The line starts hidden. Click the Kodi icon for manual controls. Disable automatic hiding to leave it on screen.
 
 With multiple monitors, select **Settings → Behavior → Position & display → Display → Display under pointer**. Hover at the notch or top center of either screen to open the clothesline on that screen. To move an open line, hover at the other screen’s trigger for the usual 0.3 seconds. New installations use this mode by default. Existing installations keep their saved display choice.
 
-Library includes a folder chooser, following the macOS screenshot folder, all-image mode, sorting, and a 10–500 screenshot display limit.
+Library includes a folder chooser, following the macOS screenshot folder, all-image mode, sorting, a 10–500 screenshot display limit, and the number of pinned screenshots with Unpin all.
 
 Kodi follows macOS's screenshot folder, falling back to Desktop. macOS may ask for access to that folder. Screenshot detection uses macOS metadata or the English `Screenshot` / `Screen Shot` filename prefixes. For imported files without metadata or localized names, enable Include all images. Scanning is nonrecursive and ignores hidden files and directories. PNG, JPG, JPEG, HEIC, TIF, TIFF and WebP extensions are recognized; decoding depends on macOS ImageIO support.
 
@@ -75,7 +98,7 @@ Kodi.app/Contents/MacOS/Kodi --preview /private/tmp/kodi-previews
 
 The preview command uses an isolated application delegate and in-memory settings to render native views from generated fixtures into PNGs, then exits. It does not scan your screenshot library or replace an existing running app. It requires a macOS graphical session.
 
-Core checks cover configuration recovery and persistence, migration, display geometry, screenshot discovery, sorting, bounded image reads, symlinks, stale-file rejection, clipboard conversion, cache invalidation, and visibility/shutdown behavior. Packaging checks use a compiler fixture to verify that removed resources disappear and a failed build preserves the installed app. For changes to the interface, also check hover reveal/retraction, file dragging, context menus, Settings, multiple displays, and Reduce Motion in a normal desktop session.
+Core checks cover pins, selection, search matching, shortcut preferences, configuration recovery and persistence, migration, display geometry, screenshot discovery, sorting, bounded image reads, symlinks, stale-file rejection, clipboard conversion, cache invalidation, and visibility/shutdown behavior. Packaging checks use a compiler fixture to verify that removed resources disappear and a failed build preserves the installed app. For changes to the interface, also check hover reveal/retraction, file dragging, context menus, Settings, multiple displays, and Reduce Motion in a normal desktop session.
 
 ## App icon
 

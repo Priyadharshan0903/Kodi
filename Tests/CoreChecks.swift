@@ -247,8 +247,9 @@ import UniformTypeIdentifiers
             store.loadPreview(screenshots)
             check(store.shots == screenshots && !store.loading, "Preview does not scan personal files")
             count += try await RegressionChecks.run()
+            count += try await FeatureChecks.run()
             print(
-                "Passed \(count) core checks: configuration, top-hover geometry, migration, discovery, sorting, edits, and thumbnails."
+                "Passed \(count) core checks: configuration, top-hover geometry, migration, discovery, sorting, edits, thumbnails, pins, selection, and search."
             )
         }
     }
