@@ -119,6 +119,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var lineFrame: CGRect? {
         screen.map { lineFrame(on: $0) }
     }
+    private var lineIsOpenHere: Bool {
+        state.expanded && panel.isVisible && panel.isOnActiveSpace
+    }
     private func lineFrame(on screen: NSScreen) -> CGRect {
         ClotheslineGeometry.frame(in: screen.visibleFrame, configuration: preferences.configuration,
                                   showingUndo: store.undoNotice != nil)
@@ -195,7 +198,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         panel.isReleasedWhenClosed = false
         panel.acceptsMouseMovedEvents = true
         // Hover can reveal the panel while another app owns the active full-screen Space.
-        panel.collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        panel.collectionBehavior = [.canJoinAllApplications, .moveToActiveSpace, .fullScreenAuxiliary, .stationary]
         return panel
     }
 
@@ -237,7 +240,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             (target ?? menu).addItem(item)
             return item
         }
-        let toggleItem = add(state.expanded ? "Hide clothesline" : "Show clothesline", #selector(toggle), "k")
+        let toggleItem = add(lineIsOpenHere ? "Hide clothesline" : "Show clothesline", #selector(toggle), "k")
         let searchItem = add("Search screenshots…", #selector(searchAction), "f")
         // Show ⌃⌥ only for shortcuts that are registered; a taken one would do nothing from other apps.
         let anywhere: NSEvent.ModifierFlags = [.control, .option]
@@ -387,7 +390,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
                 scheduleHideIfNeeded()
             }
         }
-        guard let target, !state.expanded || target.kodiID != screen?.kodiID,
+        guard let target, target.kodiID != screen?.kodiID || !lineIsOpenHere,
               preferences.configuration.revealOnHover, !hoverSuppressed, NSEvent.pressedMouseButtons == 0
         else {
             cancelHover()
@@ -441,6 +444,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         hiddenWork?.cancel()
         hiddenWork = nil
         place()
+        if state.expanded, !lineIsOpenHere {
+            if preferences.configuration.autoHide {
+                // Leave the previous Space immediately. Hover in the new one gets a fresh dwell.
+                setExpanded(false, animated: false)
+            } else {
+                presentPanel()
+            }
+        }
         updatePointer()
     }
     private func place() {
@@ -453,7 +464,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             NSRect(x: frame.minX, y: frame.maxY - max(1, height), width: frame.width, height: max(1, height)),
             display: true)
     }
-    @objc private func toggle() { state.expanded ? hideFromMenu() : setExpanded(true) }
+    @objc private func toggle() { lineIsOpenHere ? hideFromMenu() : setExpanded(true) }
     private func hideFromMenu() {
         hoverSuppressed = true
         setExpanded(false)
@@ -463,6 +474,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     @objc private func openFolderAction() { NSWorkspace.shared.open(store.folder) }
     @objc private func refreshAction() { store.reload() }
     @objc private func quit() { NSApplication.shared.terminate(nil) }
+
+    private func presentPanel() {
+        // A panel still ordered into a previous Space needs a new order-in on this one.
+        if panel.isVisible, !panel.isOnActiveSpace { panel.orderOut(nil) }
+        panel.orderFrontRegardless()
+    }
 
     func setExpanded(_ expanded: Bool, animated: Bool = true) {
         hiddenWork?.cancel()
@@ -488,7 +505,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         store.setVisible(expanded || settingsOpen)
         if expanded {
             panel.ignoresMouseEvents = false
-            panel.orderFrontRegardless()
+            presentPanel()
         } else {
             panel.ignoresMouseEvents = true
         }
@@ -682,7 +699,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     // MARK: Search, Quick Look, and Share
 
     private func toggleFromShortcut() {
-        if state.expanded {
+        if lineIsOpenHere {
             hideFromMenu()
             return
         }
@@ -702,7 +719,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
 
     func beginSearch() {
         hoverSuppressed = false
-        if !state.expanded { setExpanded(true) }
+        if !lineIsOpenHere { setExpanded(true) }
         store.beginSearch()
         // The panel never activates Kodi, but it can take the keyboard for the search field.
         panel.makeKey()
