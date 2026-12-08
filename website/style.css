@@ -630,17 +630,32 @@ h3 {
   padding-top: var(--attachment-height);
   transform-origin: 50% 0;
 }
-.line.open .line-item {
-  animation: hang 0.9s var(--ease) both;
+.line.open .shot {
+  transform-origin: 50% 0;
+  animation: print-hang 0.9s var(--ease) both;
 }
-.line.open .line-item:nth-child(2) {
+.line.open .line-item:nth-child(2) .shot {
   animation-delay: 70ms;
 }
-.line.open .line-item:nth-child(3) {
+.line.open .line-item:nth-child(3) .shot {
   animation-delay: 140ms;
 }
-.line.open .line-item:nth-child(n + 4) {
+.line.open .line-item:nth-child(n + 4) .shot {
   animation-delay: 210ms;
+}
+@keyframes print-hang {
+  0% {
+    rotate: -5deg;
+  }
+  40% {
+    rotate: 3deg;
+  }
+  70% {
+    rotate: -1.2deg;
+  }
+  100% {
+    rotate: none;
+  }
 }
 @keyframes hang {
   0% {
@@ -2529,7 +2544,6 @@ dialog {
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.97);
   }
 }
 @keyframes fade-in {
