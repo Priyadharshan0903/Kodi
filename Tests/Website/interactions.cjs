@@ -224,7 +224,7 @@ test("drag to basket or remove, then undo without losing the basket copy", (t) =
   drag(shot, "#trash");
   assert.equal($("#line-count").textContent, "2 images");
   $("#kept button").click();
-  assert.equal($("#filename").textContent, "Low tide.jpg");
+  assert.equal($("#filename").textContent, "Kolam.png");
   assert.equal($("#trash").disabled, true);
   $("#undo").click();
   assert.equal($("#line-count").textContent, "3 images");

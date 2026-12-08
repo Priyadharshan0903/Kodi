@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#102329" />
+    <meta name="theme-color" content="#10262a" />
     <meta
       name="description"
-      content="Kodi hangs screenshots on a clothesline above your Mac. Try it in your browser with your own images and captures of the Kodi desktop."
+      content="Kodi hangs screenshots on a clothesline under your Mac's notch. Try it in your browser with your own images and captures of the Kodi desktop."
     />
     <meta
       property="og:title"
@@ -30,6 +30,7 @@
     <script defer src="playground.js"></script>
     <script defer src="capture.js"></script>
     <script defer src="markup.js"></script>
+    <script defer src="sections.js"></script>
     <title>Kodi · A clothesline for your screenshots</title>
   </head>
   <body>
@@ -39,17 +40,16 @@
         class="desk"
         id="demo"
         aria-labelledby="hero-title"
-        data-ui
         data-preset="minimal"
         data-clip="peg"
         data-frame="rim"
       >
-        <header class="menubar">
+        <header class="menubar" data-ui>
           <a class="wordmark" href="#demo"
             ><img
-              src="assets/line-mark.svg"
-              width="30"
-              height="30"
+              src="assets/kodi-mark.svg"
+              width="57"
+              height="24"
               alt=""
             />Kodi</a
           >
@@ -61,6 +61,8 @@
             >
               Appearance
             </button>
+            <a href="#notch">How it works</a>
+            <a href="#search">Search</a>
             <a href="#guide">Guide</a>
           </nav>
           <button
@@ -81,6 +83,7 @@
           <div class="menu-end">
             <span class="session-light"></span>Browser edition
             <a href="https://github.com/Priyadharshan0903/Kodi">GitHub ↗</a>
+            <time id="clock" class="clock"></time>
           </div>
         </header>
         <div id="line" class="line" inert aria-hidden="true">
@@ -100,16 +103,16 @@
         </div>
         <div class="intro">
           <h1 id="hero-title">Your screenshots,<br />on a line.</h1>
-          <p>Kodi hangs recent screenshots above your Mac desktop. Pick a shot from the line to try it here.</p>
+          <p>Kodi hangs your latest screenshots under the Mac’s notch, within reach and out of sight. The line on this page is live.</p>
           <div class="hero-actions">
-            <button type="button" data-import>
-              Add your images <span aria-hidden="true">＋</span></button
-            ><a href="#install"
+            <a class="hero-download" href="#install"
               >Download for Mac <span aria-hidden="true">↓</span></a
+            ><button type="button" data-import>
+              Add your images <span aria-hidden="true">＋</span></button
             >
           </div>
         </div>
-        <div class="window preview" id="preview" aria-label="Image preview">
+        <div class="window preview" id="preview" aria-label="Image preview" data-ui>
           <div class="titlebar">
             <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span
             ><span>Preview</span>
@@ -121,7 +124,7 @@
               aria-controls="desktop-appearance"
               aria-expanded="false"
             >
-              ⚙
+              Look
             </button>
             <button
               type="button"
@@ -140,15 +143,15 @@
           >
             <img
               id="preview-image"
-              src="assets/tide.jpg"
-              width="1850"
-              height="1233"
-              alt="Ocean swell at water level"
+              src="assets/shot-kolam.png"
+              width="960"
+              height="640"
+              alt="A kolam drawn in white on a red-oxide floor"
             />
           </button>
           <div class="file-caption">
-            <strong id="filename">Low tide.jpg</strong
-            ><small id="dimensions">1850 × 1233</small>
+            <strong id="filename">Kolam.png</strong
+            ><small id="dimensions">960 × 640</small>
           </div>
           <div class="file-actions">
             <button id="copy-image" type="button">Copy image</button
@@ -160,6 +163,7 @@
           class="window basket"
           id="basket"
           aria-labelledby="basket-title"
+          data-ui
         >
           <div class="titlebar">
             <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -168,7 +172,7 @@
           </div>
           <div class="basket-body">
             <div class="basket-empty" id="basket-empty">
-              <img src="assets/kodi.png" width="44" height="44" alt="" />
+              <img src="assets/basket.svg" width="44" height="44" alt="" />
               <p>Drop a shot here<br />to keep it handy.</p>
             </div>
             <div id="kept"></div>
@@ -180,6 +184,7 @@
         <section
           id="desktop-appearance"
           aria-labelledby="desktop-appearance-title"
+          data-ui
           hidden
         >
           <header>
@@ -336,7 +341,7 @@
             </details>
           </div>
         </section>
-        <div class="dock-area" id="desk-actions">
+        <div class="dock-area" id="desk-actions" data-ui>
           <p class="dock-label" id="capture-help">Capture this desktop</p>
           <div class="dock" role="group" aria-label="Take a screenshot">
             <button type="button" data-mode="screen">
@@ -364,7 +369,7 @@
           </button>
           <p id="status" role="status"></p>
         </div>
-        <div class="desk-foot">
+        <div class="desk-foot" data-ui>
           <button
             id="toggle-line"
             type="button"
@@ -380,7 +385,7 @@
             title="Remove the selected image or drop a shot here"
           >
             Remove ↓</button
-          ><a href="#guide">Guide ↓</a>
+          ><a href="#notch">Scroll ↓</a>
         </div>
         <input
           hidden
@@ -391,120 +396,440 @@
         />
       </section>
       <noscript
-        ><p class="content">
+        ><p class="frame">
           Enable JavaScript to use Kodi in your browser. The Mac download
           and installation instructions are below.
         </p></noscript
       >
-      <section class="guide content" id="guide">
-        <h2>Using Kodi.</h2>
-        <div>
-          <details open>
-            <summary>How do I use the browser edition?</summary>
-            <p>
-              Screen captures the Kodi desktop on this page. Window lets you
-              pick Preview or Basket. With Selection, drag around the area you
-              want to keep. You can also open, drop, or paste your own images.
-              Hover over the center of the Clothesline button to reveal your
-              shots.
-            </p>
+
+      <section class="notch" id="notch" aria-labelledby="notch-title" data-stage="use">
+        <div class="notch-stage frame">
+          <div class="notch-copy">
+            <h2 id="notch-title" data-reveal>Rest at the notch.</h2>
+            <p data-reveal>Kodi waits under the camera housing. Pause the pointer there and the line drops with your newest screenshots. Move on and it tucks itself away.</p>
+            <div class="slip-wrap" data-reveal>
+            <img class="slip-clip" data-reveal src="assets/binder.svg" width="25" height="30" alt="" />
+            <div class="slip">
+              <h3>Reveal</h3>
+              <p data-step="rest"><span>Rest the pointer at the notch</span><b>0.3 s</b></p>
+              <p data-step="rest"><span>No notch? The menu bar’s centre</span><b>96 pt</b></p>
+              <h3>Use</h3>
+              <p data-step="use"><span>Click a shot</span><b>Opens it</b></p>
+              <p data-step="use"><span>Drag it into any app</span><b>Sends the file</b></p>
+              <h3>Hide</h3>
+              <p data-step="hide"><span>Move the pointer away</span><b>After a moment</b></p>
+              <p data-step="hide"><span>Or set it to</span><b>Never to Slowly</b></p>
+              <p class="slip-total"><span>Back above the screen</span><b>No clicks</b></p>
+            </div>
+            </div>
+          </div>
+          <figure class="screen" data-ui>
+            <div class="screen-wall"></div>
+            <div class="screen-bar" aria-hidden="true">
+              <b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Go</span>
+              <i class="screen-notch"><i class="screen-ring"></i></i>
+              <span class="screen-clock">Tue 21:25</span>
+            </div>
+            <div class="screen-line" aria-hidden="true">
+              <svg viewBox="0 0 1000 60" preserveAspectRatio="none"><path d="M0 6 Q500 50 1000 6" /></svg>
+              <div class="screen-prints">
+                <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-boarding.png" width="960" height="640" alt="" loading="lazy" /></figure>
+                <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-recipe.png" width="960" height="640" alt="" loading="lazy" /></figure>
+                <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-calendar.png" width="960" height="640" alt="" loading="lazy" /></figure>
+                <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-weather.png" width="960" height="640" alt="" loading="lazy" /></figure>
+              </div>
+            </div>
+            <svg class="cursor" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M5 2v18l5-5 3.5 7 3-1.4-3.4-6.8H20Z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round" /></svg>
+            <figcaption id="screen-caption">The pointer rests at the notch.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="gestures" id="gestures" aria-labelledby="gestures-title">
+        <h2 id="gestures-title" class="frame" data-reveal>Every gesture does one thing.</h2>
+        <div class="sheets">
+          <article class="sheet sheet-paper">
+            <img class="sheet-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" /><img class="sheet-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" />
+            <h3>Click to open.</h3>
+            <p>Click a shot to open it, or press Space for Quick Look. Under Settings you can make a click copy the image instead.</p>
+            <dl class="sheet-rows"><div><dt>Click</dt><dd>Opens it in Preview</dd></div><div><dt>Space</dt><dd>Quick Look</dd></div><div><dt>Settings, General</dt><dd>Make a click copy it</dd></div></dl>
+            <figure class="sheet-picture frag-open" data-ui>
+              <div class="frag-window">
+                                <img src="assets/shot-recipe.png" width="960" height="640" alt="A filter coffee recipe opened in Preview" loading="lazy" />
+              </div>
+            </figure>
+          </article>
+          <article class="sheet sheet-night">
+            <img class="sheet-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" /><img class="sheet-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" />
+            <h3>Drag it anywhere.</h3>
+            <p>Drag a shot into a pull request, a mail or a chat and the file goes with it. Right-click and choose Share for AirDrop and the rest.</p>
+            <dl class="sheet-rows"><div><dt>Into another app</dt><dd>Sends the file</dd></div><div><dt>Right-click, Share…</dt><dd>AirDrop, Messages, Mail</dd></div><div><dt>⌘-click, then drag</dt><dd>Several at once</dd></div></dl>
+            <figure class="sheet-picture frag-drag" data-ui>
+              <img class="frag-target" src="assets/shot-review.png" width="960" height="640" alt="A pull request waiting for a screenshot" loading="lazy" />
+              <span class="frag-ghost"><img src="assets/shot-kolam.png" width="960" height="640" alt="" loading="lazy" /><b aria-hidden="true">+</b></span>
+            </figure>
+          </article>
+          <article class="sheet sheet-wood">
+            <img class="sheet-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" /><img class="sheet-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" />
+            <h3>Pin what matters.</h3>
+            <p>Right-click and choose Pin. Pinned shots hang first with an orange pin, survive a relaunch and never count toward the limit.</p>
+            <dl class="sheet-rows"><div><dt>Pinned shots</dt><dd>Hang first</dd></div><div><dt>After a relaunch</dt><dd>Still there</dd></div><div><dt>The screenshot limit</dt><dd>Never counted</dd></div></dl>
+            <figure class="sheet-picture frag-pin" data-ui>
+              <span class="frag-print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-boarding.png" width="960" height="640" alt="A pinned boarding pass" loading="lazy" /><i class="frag-pin-dot" aria-hidden="true"></i></span>
+              <ul class="frag-menu" aria-label="The menu on a screenshot">
+                <li>Open</li><li>Show in Finder</li><li>Copy image</li><li>Copy file</li><li class="on">Pin</li><li>Share…</li><li>Move to Trash</li>
+              </ul>
+            </figure>
+          </article>
+          <article class="sheet sheet-tide">
+            <img class="sheet-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" /><img class="sheet-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" />
+            <h3>Let it go.</h3>
+            <p>Hover and click the cross to move a shot to the Trash. Changed your mind? Undo on the line, or ⌘Z, hangs it back up.</p>
+            <dl class="sheet-rows"><div><dt>The cross or ⌘⌫</dt><dd>Moves it to the Trash</dd></div><div><dt>Undo or ⌘Z</dt><dd>Hangs it back up</dd></div><div><dt>Later</dt><dd>Finder’s Trash still has it</dd></div></dl>
+            <figure class="sheet-picture frag-trash" data-ui>
+              <svg viewBox="0 0 1000 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 Q500 40 1000 6" /></svg>
+              <span class="frag-print frag-keep"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-weather.png" width="960" height="640" alt="" loading="lazy" /></span>
+              <span class="frag-print frag-fall"><img src="assets/shot-calendar.png" width="960" height="640" alt="A calendar screenshot falling off the line" loading="lazy" /></span>
+              <span class="frag-note">Moved to Trash <u>Undo</u></span>
+            </figure>
+          </article>
+        </div>
+      </section>
+
+      <section class="search" id="search" aria-labelledby="search-title">
+        <div class="search-grid frame">
+          <figure class="search-plate" data-ui>
+            <div class="search-line">
+              <svg viewBox="0 0 1000 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 Q500 46 1000 6" /></svg>
+              <div class="search-prints">
+                <figure class="print find-shot" data-words="boarding pass maa blr chennai bengaluru friday 11 december flight kd 204 gate 14 boarding 06:40 seat 12a passenger p. senthil"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-boarding.png" width="960" height="640" alt="Boarding pass.png" loading="lazy" /><figcaption>Boarding pass</figcaption></figure>
+                <figure class="print find-shot" data-words="weather chennai tuesday 31° humid rain from 4 pm 1 pm 32° 2 pm 3 pm 31° 4 pm 28° rain 5 pm 27° 6 pm humidity 78% wind 14 km/h sunset 17:46"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-weather.png" width="960" height="640" alt="Weather.png" loading="lazy" /><figcaption>Weather</figcaption></figure>
+                <figure class="print find-shot" data-words="pull request #142 hang shots closer to the notch approved priyadharshan wants to merge 3 commits into master sources/clotheslineview.swift func layout(width: cgfloat) let sag = min(30, width * 0.02) let top = menubarheight + 2 rope.path = curve all checks passed merge"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-review.png" width="960" height="640" alt="Pull request.png" loading="lazy" /><figcaption>Pull request</figcaption></figure>
+              </div>
+            </div>
+            <div class="search-line">
+              <svg viewBox="0 0 1000 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 Q500 46 1000 6" /></svg>
+              <div class="search-prints">
+                <figure class="print find-shot" data-words="notes filter coffee serves 2 15 min you need 3 tbsp coffee powder 200 ml boiling water 250 ml milk 2 tsp sugar steps pack the powder in the top cup and pour the water over it leave the decoction to drip for 10 minutes boil the milk add sugar and half the decoction pour between tumbler and dabarah until it froths"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-recipe.png" width="960" height="640" alt="Filter coffee.png" loading="lazy" /><figcaption>Filter coffee</figcaption></figure>
+                <figure class="print find-shot" data-words="calendar december 2026 week 50 mon 7 standup 10:00 tue 8 design review 11:30 wed 9 dentist 17:00 thu 10 launch day all day fri 11 flight to bengaluru 06:40 lunch with meera 13:00"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-calendar.png" width="960" height="640" alt="This week.png" loading="lazy" /><figcaption>This week</figcaption></figure>
+                <figure class="print find-shot" data-words="kolam"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-kolam.png" width="960" height="640" alt="Kolam.png" loading="lazy" /><figcaption>Kolam</figcaption></figure>
+              </div>
+            </div>
+          </figure>
+          <div class="search-copy">
+            <div class="search-tabs" role="group" aria-label="Try a search">
+              <button type="button" data-query="chennai">chennai</button
+              ><button type="button" data-query="standup">standup</button
+              ><button type="button" data-query="decoction">decoction</button>
+            </div>
+            <div>
+              <h2 id="search-title" data-reveal>Find the words inside a picture.</h2>
+              <p data-reveal>Press ⌃⌥F and type. Kodi reads the words in each screenshot with the text recognition built into macOS, on your Mac, and matches filenames too. Every word you type has to appear.</p>
+              <label class="find" data-reveal>
+                <span class="find-label">Search the line</span>
+                <input id="find" type="search" placeholder="Try gate 14" autocomplete="off" spellcheck="false" />
+              </label>
+              <p id="find-count" class="find-count" role="status">6 shots on the line.</p>
+            </div>
+            <div class="search-cells">
+              <a href="#install">Get Kodi for Mac</a
+              ><button type="button" id="find-clear">Clear the search</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="looks frame" id="looks" aria-labelledby="looks-title">
+        <h2 id="looks-title" data-reveal>Three looks, then yours.</h2>
+        <p class="looks-lede" data-reveal>Start from a look, then change the frame, the peg, the line and the size one at a time. Pick one here to hang it on the desktop above.</p>
+        <div class="tiles">
+          <article class="tile tile-a" data-reveal>
+            <div class="tile-plate look-minimal" data-ui>
+              <svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 2 Q50 16 100 2" /></svg>
+              <span class="tile-print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-weather.png" width="960" height="640" alt="A weather screenshot in the Minimal look" loading="lazy" /></span>
+            </div>
+            <div class="tile-tag">
+              <p class="tag-values"><span>Rim</span><span>Wooden peg</span><span>Curved</span><span>104 pt</span></p>
+              <p class="tag-name"><b>Minimal</b><button type="button" data-hang="minimal">Hang it ↑</button></p>
+            </div>
+          </article>
+          <article class="tile tile-b" data-reveal>
+            <div class="tile-plate look-gallery" data-ui>
+              <span class="tile-print"><img src="assets/shot-calendar.png" width="960" height="640" alt="A calendar in the Gallery look" loading="lazy" /><small>This week</small></span>
+            </div>
+            <div class="tile-tag">
+              <p class="tag-values"><span>Borderless</span><span>No peg</span><span>No line</span><span>154 pt</span></p>
+              <p class="tag-name"><b>Gallery</b><button type="button" data-hang="gallery">Hang it ↑</button></p>
+            </div>
+          </article>
+          <article class="tile tile-c" data-reveal>
+            <div class="tile-plate look-original" data-ui>
+              <svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 2 Q50 16 100 2" /></svg>
+              <span class="tile-print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-kolam.png" width="960" height="640" alt="The kolam on white photo paper" loading="lazy" /></span>
+            </div>
+            <div class="tile-tag">
+              <p class="tag-values"><span>Paper</span><span>Wooden peg</span><span>Curved</span><span>Sways</span></p>
+              <p class="tag-name"><b>Original</b><button type="button" data-hang="original">Hang it ↑</button></p>
+            </div>
+          </article>
+          <article class="tile tile-d" data-reveal>
+            <div class="tile-plate look-custom" data-ui>
+              <svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4 L100 4" /></svg>
+              <span class="tile-print"><img class="binder" src="assets/binder.svg" width="25" height="30" alt="" /><img src="assets/shot-review.png" width="960" height="640" alt="A pull request with a fine border and a binder clip" loading="lazy" /></span>
+            </div>
+            <div class="tile-tag">
+              <p class="tag-values"><span>Outline</span><span>Binder clip</span><span>Straight</span><span>104 pt</span></p>
+              <p class="tag-name"><b>Yours</b><button type="button" data-hang="custom">Hang it ↑</button></p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="keys" id="keys" aria-labelledby="keys-title">
+        <div class="keys-column">
+          <h2 id="keys-title" class="keys-word">Keys.</h2>
+          <details class="bar" open>
+            <summary>From any app</summary>
+            <dl>
+              <div><dt>Show or hide the clothesline</dt><dd><kbd>⌃⌥K</kbd></dd></div>
+              <div><dt>Search the clothesline</dt><dd><kbd>⌃⌥F</kbd></dd></div>
+              <div><dt>Permissions these need</dt><dd>None</dd></div>
+            </dl>
           </details>
-          <details>
-            <summary>Where do my images go?</summary>
-            <p>
-              Images stay in memory in this tab. Save a file to keep it after
-              closing the page. Removing an image from the line leaves the
-              original on your device.
-            </p>
+          <details class="bar">
+            <summary>On the line</summary>
+            <dl>
+              <div><dt>Quick Look the shot under the pointer</dt><dd><kbd>Space</kbd></dd></div>
+              <div><dt>Move it to the Trash</dt><dd><kbd>⌘⌫</kbd></dd></div>
+              <div><dt>Copy it as an image</dt><dd><kbd>⌘C</kbd></dd></div>
+              <div><dt>Put back what you last trashed</dt><dd><kbd>⌘Z</kbd></dd></div>
+              <div><dt>Select every shot</dt><dd><kbd>⌘A</kbd></dd></div>
+              <div><dt>Clear the selection or the search</dt><dd><kbd>Esc</kbd></dd></div>
+            </dl>
           </details>
-          <details>
-            <summary>What changes on the Mac?</summary>
-            <p>
-              Kodi follows your screenshot folder and hangs new images beneath
-              the macOS menu bar. Drag a file into another app, reveal it in
-              Finder, or move the original to macOS Trash.
-            </p>
+          <details class="bar">
+            <summary>With the pointer</summary>
+            <dl>
+              <div><dt>Open a shot</dt><dd>Click</dd></div>
+              <div><dt>Send the file to another app</dt><dd>Drag</dd></div>
+              <div><dt>Select several</dt><dd>⌘-click</dd></div>
+              <div><dt>Select a range</dt><dd>⇧-click</dd></div>
+              <div><dt>Open, pin, share or trash</dt><dd>Right-click</dd></div>
+            </dl>
+          </details>
+          <details class="bar">
+            <summary>How long it stays</summary>
+            <dl>
+              <div><dt>Hide it</dt><dd>Never, Quickly, After a moment, Slowly</dd></div>
+              <div><dt>Shots on the line</dt><dd>30, 60, 120, 250 or 500</dd></div>
+              <div><dt>Pinned shots</dt><dd>Always, and never counted</dd></div>
+            </dl>
+          </details>
+          <details class="bar">
+            <summary>Where it shows</summary>
+            <dl>
+              <div><dt>Hover area width</dt><dd>50 to 200%</dd></div>
+              <div><dt>With two displays</dt><dd>The one under the pointer</dd></div>
+              <div><dt>Also reveal over the menu bar icon</dt><dd>Optional</dd></div>
+            </dl>
           </details>
         </div>
       </section>
-      <section id="install" class="install">
-        <div class="content build-layout">
-          <div>
-            <h2>Get Kodi for Mac.</h2>
-            <p>
-              Kodi 0.5.0 Pilot 2 for Apple silicon and Intel Macs running macOS 14 or later.
-            </p>
-            <a class="download-dmg" href="https://github.com/Priyadharshan0903/Kodi/releases/download/v0.5.0-pilot.2/Kodi.dmg">Download Kodi.dmg ↓</a>
+
+      <section class="note" id="note" aria-labelledby="note-title">
+        <div class="hang">
+          <div class="hang-body">
+            <img class="clip-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" style="--x: 16%" /><img class="clip-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" style="--x: 50%" /><img class="clip-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" style="--x: 84%" />
+        <article class="letter" data-reveal>
+          <img class="letter-mark" src="assets/kodi-mark.svg" width="76" height="32" alt="கொடி" />
+          <h2 id="note-title">A note on your files.</h2>
+          <p><span class="mark">Kodi is Tamil for clothesline.</span> I wanted my screenshots hanging where I could reach them, then out of the way the moment I moved on.</p>
+          <p>Kodi reads the folder macOS already saves screenshots to. Nothing is copied, uploaded or moved. Move to Trash uses the macOS Trash, so Finder can still put a shot back.</p>
+          <p>Search reads the words in each picture with the text recognition built into macOS. That text stays in memory on your Mac and is read again after a relaunch.</p>
+          <p>There is no account, no server and no network connection. No Accessibility permission either: the line only follows the mouse.</p>
+          <p class="sign">Priyadharshan Senthil<small>Made Kodi in Swift</small></p>
+          <a class="stub" href="https://github.com/Priyadharshan0903/Kodi/issues">Questions or ideas? Open an issue on GitHub ↗</a>
+        </article>
           </div>
-          <div class="install-steps">
-            <h3>Open Kodi for the first time</h3>
-            <p>This pilot uses an ad-hoc signature. Apple hasn’t verified the developer or notarized the app.</p>
-            <ol>
-              <li>Open <strong>Kodi.dmg</strong>. Drag <strong>Kodi</strong> into <strong>Applications</strong>, then open Kodi from that folder.</li>
-              <li>If macOS says it can’t verify Kodi, dismiss the alert. Open <strong>System Settings → Privacy &amp; Security</strong> and scroll to <strong>Security</strong>.</li>
-              <li>Find the message about Kodi and click <strong>Open Anyway</strong>. Authenticate if prompted and confirm that you want to open Kodi. Look for Kodi in the menu bar.</li>
-            </ol>
-            <p>The button appears after a blocked launch and is available for about an hour. Only approve the copy you downloaded here. <a href="https://support.apple.com/guide/mac-help/mh40616/mac">Apple’s first-open guide ↗</a></p>
-            <details>
-              <summary>Build from source</summary>
-              <p>With Swift 6 and the Xcode command line tools installed, run these commands in Terminal.</p>
-              <div class="terminal">
-                <div class="titlebar">
-                  <span>Terminal</span>
-                  <button id="copy-commands" type="button">Copy commands</button>
-                </div>
-                <pre><code id="commands">git clone https://github.com/Priyadharshan0903/Kodi.git
+        </div>
+      </section>
+
+      <section id="install" class="install" aria-labelledby="install-title">
+        <div class="strip">
+          <img src="assets/shot-weather.png" width="960" height="640" alt="Chennai weather, hanging on the line" loading="lazy" />
+          <img src="assets/shot-kolam.png" width="960" height="640" alt="A kolam drawn in white on a red-oxide floor" loading="lazy" />
+          <img src="assets/shot-boarding.png" width="960" height="640" alt="A boarding pass from Chennai to Bengaluru" loading="lazy" />
+          <svg class="strip-rope" viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 L1000 3" /></svg>
+          <img class="clip-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" style="--x: 16.6%" /><img class="clip-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" style="--x: 50%" /><img class="clip-peg" data-reveal src="assets/peg.svg" width="22" height="55" alt="" style="--x: 83.4%" />
+        </div>
+        <div class="install-band">
+          <div class="frame build-layout">
+            <div class="install-pitch">
+              <h2 id="install-title">Get Kodi for Mac.</h2>
+              <p class="install-statement">Hang your screenshots under the notch. <a class="download-dmg" href="https://github.com/Priyadharshan0903/Kodi/releases/download/v0.5.0-pilot.2/Kodi.dmg">Download Kodi</a></p>
+              <p>For Apple silicon and Intel Macs with macOS 14 or later. No account, no installer, nothing running in the background but the line.</p>
+            </div>
+            <div class="install-steps">
+              <h3>Open Kodi for the first time</h3>
+              <p>Kodi uses an ad-hoc signature. Apple hasn’t verified the developer or notarized the app.</p>
+              <ol>
+                <li>Open <strong>Kodi.dmg</strong>. Drag <strong>Kodi</strong> into <strong>Applications</strong>, then open Kodi from that folder.</li>
+                <li>If macOS says it can’t verify Kodi, dismiss the alert. Open <strong>System Settings → Privacy &amp; Security</strong> and scroll to <strong>Security</strong>.</li>
+                <li>Find the message about Kodi and click <strong>Open Anyway</strong>. Authenticate if prompted and confirm that you want to open Kodi. Look for Kodi in the menu bar.</li>
+              </ol>
+              <p>The button appears after a blocked launch and is available for about an hour. Only approve the copy you downloaded here. <a href="https://support.apple.com/guide/mac-help/mh40616/mac">Apple’s first-open guide ↗</a></p>
+              <details>
+                <summary>Build from source</summary>
+                <p>With Swift 6 and the Xcode command line tools installed, run these commands in Terminal.</p>
+                <div class="terminal" data-ui>
+                  <div class="titlebar">
+                    <span>Terminal</span>
+                    <button id="copy-commands" type="button">Copy commands</button>
+                  </div>
+                  <pre><code id="commands">git clone https://github.com/Priyadharshan0903/Kodi.git
 cd Kodi
 ./build.sh</code></pre>
-                <p id="copy-status" role="status"></p>
-              </div>
-            </details>
+                  <p id="copy-status" role="status"></p>
+                </div>
+              </details>
+            </div>
           </div>
+        </div>
+      </section>
+
+      <section class="guide" id="guide" aria-labelledby="guide-title">
+        <div class="frame">
+          <h2 id="guide-title" data-reveal>Questions on the line.</h2>
+          <p class="guide-lede" data-reveal>Pick a tag to read its answer.</p>
+        </div>
+        <div class="faq-line">
+          <svg class="faq-rope" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4 Q500 40 1000 4" /></svg>
+          <div class="faq-tags frame" role="tablist" aria-label="Questions">
+            <button type="button" class="faq-tag" role="tab" id="faq-tab-0" aria-controls="faq-0" aria-selected="true" tabindex="0" data-reveal style="--n: 0">
+              <img class="faq-peg" src="assets/peg.svg" width="22" height="55" alt="" />
+              <span class="faq-topic">Browser</span>
+              <span class="faq-q">How do I use the browser edition?</span>
+            </button>
+            <button type="button" class="faq-tag" role="tab" id="faq-tab-1" aria-controls="faq-1" aria-selected="false" tabindex="-1" data-reveal style="--n: 1">
+              <img class="faq-peg" src="assets/peg.svg" width="22" height="55" alt="" />
+              <span class="faq-topic">Your images</span>
+              <span class="faq-q">Where do my images go?</span>
+            </button>
+            <button type="button" class="faq-tag" role="tab" id="faq-tab-2" aria-controls="faq-2" aria-selected="false" tabindex="-1" data-reveal style="--n: 2">
+              <img class="faq-peg" src="assets/peg.svg" width="22" height="55" alt="" />
+              <span class="faq-topic">On the Mac</span>
+              <span class="faq-q">What changes on the Mac?</span>
+            </button>
+            <button type="button" class="faq-tag" role="tab" id="faq-tab-3" aria-controls="faq-3" aria-selected="false" tabindex="-1" data-reveal style="--n: 3">
+              <img class="faq-peg" src="assets/peg.svg" width="22" height="55" alt="" />
+              <span class="faq-topic">Permissions</span>
+              <span class="faq-q">Does Kodi need special permissions?</span>
+            </button>
+            <button type="button" class="faq-tag" role="tab" id="faq-tab-4" aria-controls="faq-4" aria-selected="false" tabindex="-1" data-reveal style="--n: 4">
+              <img class="faq-peg" src="assets/peg.svg" width="22" height="55" alt="" />
+              <span class="faq-topic">Your Mac</span>
+              <span class="faq-q">Which Macs does it run on?</span>
+            </button>
+          </div>
+        </div>
+        <div class="faq-panels frame">
+          <div class="faq-panel" role="tabpanel" id="faq-0" aria-labelledby="faq-tab-0">
+            <p class="faq-ask">How do I use the browser edition?</p>
+            <p class="faq-answer">Screen captures the Kodi desktop on this page. Window lets you pick Preview or Basket. With Selection, drag around the area you want to keep. You can also open, drop or paste your own images, and hover over the notch to reveal your shots.</p>
+          </div>
+          <div class="faq-panel" role="tabpanel" id="faq-1" aria-labelledby="faq-tab-1" hidden>
+            <p class="faq-ask">Where do my images go?</p>
+            <p class="faq-answer">Images stay in memory in this tab. Save a file to keep it after you close the page. Removing an image from the line leaves the original on your device.</p>
+          </div>
+          <div class="faq-panel" role="tabpanel" id="faq-2" aria-labelledby="faq-tab-2" hidden>
+            <p class="faq-ask">What changes on the Mac?</p>
+            <p class="faq-answer">Kodi follows your screenshot folder and hangs new images beneath the menu bar. Drag a file into another app, reveal it in Finder, or move the original to the macOS Trash.</p>
+          </div>
+          <div class="faq-panel" role="tabpanel" id="faq-3" aria-labelledby="faq-tab-3" hidden>
+            <p class="faq-ask">Does Kodi need special permissions?</p>
+            <p class="faq-answer">No Accessibility or Input Monitoring. The two shortcuts use the Carbon hot key API and the line only follows the mouse. macOS may ask once for access to your screenshot folder.</p>
+          </div>
+          <div class="faq-panel" role="tabpanel" id="faq-4" aria-labelledby="faq-tab-4" hidden>
+            <p class="faq-ask">Which Macs does it run on?</p>
+            <p class="faq-answer">Any Mac with macOS 14 Sonoma or later, Apple silicon or Intel. Kodi is ad-hoc signed, so follow the first-open steps above the first time you launch it.</p>
+          </div>
+          <a class="faq-more" href="https://github.com/Priyadharshan0903/Kodi/issues">Another question? Ask it on GitHub ↗</a>
         </div>
       </section>
     </main>
-    <footer class="content">
-      <a href="#demo" class="wordmark"
-        ><img src="assets/line-mark.svg" width="28" height="28" alt="" />Kodi</a
-      ><a href="https://github.com/Priyadharshan0903/Kodi/issues">Feedback ↗</a
-      ><a href="https://images.unsplash.com/photo-1518837695005-2083093ee35b"
-        >Ocean photograph · Unsplash ↗</a
-      >
+    <footer class="footer">
+      <div class="footer-top frame">
+        <a href="#demo" class="wordmark"
+          ><img src="assets/kodi-mark.svg" width="57" height="24" alt="" />Kodi</a
+        >
+        <p>A screenshot clothesline for macOS.</p>
+        <a href="#demo">Back to the top ↑</a>
+      </div>
+      <div class="footer-line" aria-hidden="true">
+        <svg viewBox="0 0 1000 60" preserveAspectRatio="none"><path d="M0 4 Q500 56 1000 4" /></svg>
+        <div class="footer-prints">
+          <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-review.png" width="960" height="640" alt="" loading="lazy" /></figure>
+          <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-recipe.png" width="960" height="640" alt="" loading="lazy" /></figure>
+          <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-boarding.png" width="960" height="640" alt="" loading="lazy" /></figure>
+          <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-kolam.png" width="960" height="640" alt="" loading="lazy" /></figure>
+          <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-calendar.png" width="960" height="640" alt="" loading="lazy" /></figure>
+          <figure class="print"><img class="peg" src="assets/peg.svg" width="22" height="55" alt="" /><img src="assets/shot-weather.png" width="960" height="640" alt="" loading="lazy" /></figure>
+        </div>
+      </div>
+      <div class="footer-big frame">
+        <svg class="footer-mark" viewBox="0 0 60.2 21.2" role="img" aria-label="கொடி, Kodi in Tamil" fill="#e2a560"><circle cx="8.6" cy="0.6" r=".36" style="--t:195ms"/><circle cx="4.6" cy="1.6" r=".36" style="--t:116ms"/><circle cx="5.6" cy="1.6" r=".36" style="--t:138ms"/><circle cx="6.6" cy="1.6" r=".36" style="--t:160ms"/><circle cx="7.6" cy="1.6" r=".36" style="--t:182ms"/><circle cx="8.6" cy="1.6" r=".36" style="--t:204ms"/><circle cx="9.6" cy="1.6" r=".36" style="--t:226ms"/><circle cx="10.6" cy="1.6" r=".36" style="--t:248ms"/><circle cx="11.6" cy="1.6" r=".36" style="--t:270ms"/><circle cx="3.6" cy="2.6" r=".36" style="--t:103ms"/><circle cx="4.6" cy="2.6" r=".36" style="--t:125ms"/><circle cx="5.6" cy="2.6" r=".36" style="--t:147ms"/><circle cx="6.6" cy="2.6" r=".36" style="--t:169ms"/><circle cx="7.6" cy="2.6" r=".36" style="--t:191ms"/><circle cx="8.6" cy="2.6" r=".36" style="--t:213ms"/><circle cx="9.6" cy="2.6" r=".36" style="--t:235ms"/><circle cx="10.6" cy="2.6" r=".36" style="--t:257ms"/><circle cx="11.6" cy="2.6" r=".36" style="--t:279ms"/><circle cx="12.6" cy="2.6" r=".36" style="--t:301ms"/><circle cx="2.6" cy="3.6" r=".36" style="--t:90ms"/><circle cx="3.6" cy="3.6" r=".36" style="--t:112ms"/><circle cx="4.6" cy="3.6" r=".36" style="--t:134ms"/><circle cx="11.6" cy="3.6" r=".36" style="--t:288ms"/><circle cx="12.6" cy="3.6" r=".36" style="--t:310ms"/><circle cx="13.6" cy="3.6" r=".36" style="--t:332ms"/><circle cx="2.6" cy="4.6" r=".36" style="--t:99ms"/><circle cx="3.6" cy="4.6" r=".36" style="--t:121ms"/><circle cx="12.6" cy="4.6" r=".36" style="--t:319ms"/><circle cx="13.6" cy="4.6" r=".36" style="--t:341ms"/><circle cx="1.6" cy="5.6" r=".36" style="--t:86ms"/><circle cx="2.6" cy="5.6" r=".36" style="--t:108ms"/><circle cx="3.6" cy="5.6" r=".36" style="--t:130ms"/><circle cx="12.6" cy="5.6" r=".36" style="--t:328ms"/><circle cx="13.6" cy="5.6" r=".36" style="--t:350ms"/><circle cx="1.6" cy="6.6" r=".36" style="--t:95ms"/><circle cx="2.6" cy="6.6" r=".36" style="--t:117ms"/><circle cx="12.6" cy="6.6" r=".36" style="--t:337ms"/><circle cx="13.6" cy="6.6" r=".36" style="--t:359ms"/><circle cx="20.6" cy="6.6" r=".36" style="--t:513ms"/><circle cx="21.6" cy="6.6" r=".36" style="--t:535ms"/><circle cx="22.6" cy="6.6" r=".36" style="--t:557ms"/><circle cx="23.6" cy="6.6" r=".36" style="--t:579ms"/><circle cx="24.6" cy="6.6" r=".36" style="--t:601ms"/><circle cx="25.6" cy="6.6" r=".36" style="--t:623ms"/><circle cx="26.6" cy="6.6" r=".36" style="--t:645ms"/><circle cx="27.6" cy="6.6" r=".36" style="--t:667ms"/><circle cx="28.6" cy="6.6" r=".36" style="--t:689ms"/><circle cx="34.6" cy="6.6" r=".36" style="--t:821ms"/><circle cx="35.6" cy="6.6" r=".36" style="--t:843ms"/><circle cx="36.6" cy="6.6" r=".36" style="--t:865ms"/><circle cx="37.6" cy="6.6" r=".36" style="--t:887ms"/><circle cx="38.6" cy="6.6" r=".36" style="--t:909ms"/><circle cx="39.6" cy="6.6" r=".36" style="--t:931ms"/><circle cx="40.6" cy="6.6" r=".36" style="--t:953ms"/><circle cx="41.6" cy="6.6" r=".36" style="--t:975ms"/><circle cx="42.6" cy="6.6" r=".36" style="--t:997ms"/><circle cx="45.6" cy="6.6" r=".36" style="--t:1063ms"/><circle cx="46.6" cy="6.6" r=".36" style="--t:1085ms"/><circle cx="47.6" cy="6.6" r=".36" style="--t:1107ms"/><circle cx="1.6" cy="7.6" r=".36" style="--t:104ms"/><circle cx="2.6" cy="7.6" r=".36" style="--t:126ms"/><circle cx="12.6" cy="7.6" r=".36" style="--t:346ms"/><circle cx="13.6" cy="7.6" r=".36" style="--t:368ms"/><circle cx="14.6" cy="7.6" r=".36" style="--t:390ms"/><circle cx="20.6" cy="7.6" r=".36" style="--t:522ms"/><circle cx="21.6" cy="7.6" r=".36" style="--t:544ms"/><circle cx="22.6" cy="7.6" r=".36" style="--t:566ms"/><circle cx="23.6" cy="7.6" r=".36" style="--t:588ms"/><circle cx="24.6" cy="7.6" r=".36" style="--t:610ms"/><circle cx="25.6" cy="7.6" r=".36" style="--t:632ms"/><circle cx="26.6" cy="7.6" r=".36" style="--t:654ms"/><circle cx="27.6" cy="7.6" r=".36" style="--t:676ms"/><circle cx="28.6" cy="7.6" r=".36" style="--t:698ms"/><circle cx="34.6" cy="7.6" r=".36" style="--t:830ms"/><circle cx="35.6" cy="7.6" r=".36" style="--t:852ms"/><circle cx="36.6" cy="7.6" r=".36" style="--t:874ms"/><circle cx="37.6" cy="7.6" r=".36" style="--t:896ms"/><circle cx="38.6" cy="7.6" r=".36" style="--t:918ms"/><circle cx="39.6" cy="7.6" r=".36" style="--t:940ms"/><circle cx="40.6" cy="7.6" r=".36" style="--t:962ms"/><circle cx="41.6" cy="7.6" r=".36" style="--t:984ms"/><circle cx="42.6" cy="7.6" r=".36" style="--t:1006ms"/><circle cx="45.6" cy="7.6" r=".36" style="--t:1072ms"/><circle cx="46.6" cy="7.6" r=".36" style="--t:1094ms"/><circle cx="47.6" cy="7.6" r=".36" style="--t:1116ms"/><circle cx="0.6" cy="8.6" r=".36" style="--t:91ms"/><circle cx="1.6" cy="8.6" r=".36" style="--t:113ms"/><circle cx="2.6" cy="8.6" r=".36" style="--t:135ms"/><circle cx="12.6" cy="8.6" r=".36" style="--t:355ms"/><circle cx="13.6" cy="8.6" r=".36" style="--t:377ms"/><circle cx="14.6" cy="8.6" r=".36" style="--t:399ms"/><circle cx="20.6" cy="8.6" r=".36" style="--t:531ms"/><circle cx="21.6" cy="8.6" r=".36" style="--t:553ms"/><circle cx="24.6" cy="8.6" r=".36" style="--t:619ms"/><circle cx="25.6" cy="8.6" r=".36" style="--t:641ms"/><circle cx="34.6" cy="8.6" r=".36" style="--t:839ms"/><circle cx="35.6" cy="8.6" r=".36" style="--t:861ms"/><circle cx="38.6" cy="8.6" r=".36" style="--t:927ms"/><circle cx="39.6" cy="8.6" r=".36" style="--t:949ms"/><circle cx="40.6" cy="8.6" r=".36" style="--t:971ms"/><circle cx="45.6" cy="8.6" r=".36" style="--t:1081ms"/><circle cx="46.6" cy="8.6" r=".36" style="--t:1103ms"/><circle cx="47.6" cy="8.6" r=".36" style="--t:1125ms"/><circle cx="51.6" cy="8.6" r=".36" style="--t:1213ms"/><circle cx="52.6" cy="8.6" r=".36" style="--t:1235ms"/><circle cx="53.6" cy="8.6" r=".36" style="--t:1257ms"/><circle cx="54.6" cy="8.6" r=".36" style="--t:1279ms"/><circle cx="55.6" cy="8.6" r=".36" style="--t:1301ms"/><circle cx="0.6" cy="9.6" r=".36" style="--t:100ms"/><circle cx="1.6" cy="9.6" r=".36" style="--t:122ms"/><circle cx="2.6" cy="9.6" r=".36" style="--t:144ms"/><circle cx="5.6" cy="9.6" r=".36" style="--t:210ms"/><circle cx="6.6" cy="9.6" r=".36" style="--t:232ms"/><circle cx="7.6" cy="9.6" r=".36" style="--t:254ms"/><circle cx="8.6" cy="9.6" r=".36" style="--t:276ms"/><circle cx="12.6" cy="9.6" r=".36" style="--t:364ms"/><circle cx="13.6" cy="9.6" r=".36" style="--t:386ms"/><circle cx="14.6" cy="9.6" r=".36" style="--t:408ms"/><circle cx="20.6" cy="9.6" r=".36" style="--t:540ms"/><circle cx="21.6" cy="9.6" r=".36" style="--t:562ms"/><circle cx="24.6" cy="9.6" r=".36" style="--t:628ms"/><circle cx="25.6" cy="9.6" r=".36" style="--t:650ms"/><circle cx="34.6" cy="9.6" r=".36" style="--t:848ms"/><circle cx="35.6" cy="9.6" r=".36" style="--t:870ms"/><circle cx="38.6" cy="9.6" r=".36" style="--t:936ms"/><circle cx="39.6" cy="9.6" r=".36" style="--t:958ms"/><circle cx="40.6" cy="9.6" r=".36" style="--t:980ms"/><circle cx="45.6" cy="9.6" r=".36" style="--t:1090ms"/><circle cx="46.6" cy="9.6" r=".36" style="--t:1112ms"/><circle cx="47.6" cy="9.6" r=".36" style="--t:1134ms"/><circle cx="50.6" cy="9.6" r=".36" style="--t:1200ms"/><circle cx="51.6" cy="9.6" r=".36" style="--t:1222ms"/><circle cx="52.6" cy="9.6" r=".36" style="--t:1244ms"/><circle cx="53.6" cy="9.6" r=".36" style="--t:1266ms"/><circle cx="54.6" cy="9.6" r=".36" style="--t:1288ms"/><circle cx="55.6" cy="9.6" r=".36" style="--t:1310ms"/><circle cx="1.6" cy="10.6" r=".36" style="--t:131ms"/><circle cx="2.6" cy="10.6" r=".36" style="--t:153ms"/><circle cx="5.6" cy="10.6" r=".36" style="--t:219ms"/><circle cx="6.6" cy="10.6" r=".36" style="--t:241ms"/><circle cx="7.6" cy="10.6" r=".36" style="--t:263ms"/><circle cx="8.6" cy="10.6" r=".36" style="--t:285ms"/><circle cx="9.6" cy="10.6" r=".36" style="--t:307ms"/><circle cx="12.6" cy="10.6" r=".36" style="--t:373ms"/><circle cx="13.6" cy="10.6" r=".36" style="--t:395ms"/><circle cx="14.6" cy="10.6" r=".36" style="--t:417ms"/><circle cx="18.6" cy="10.6" r=".36" style="--t:505ms"/><circle cx="19.6" cy="10.6" r=".36" style="--t:527ms"/><circle cx="20.6" cy="10.6" r=".36" style="--t:549ms"/><circle cx="21.6" cy="10.6" r=".36" style="--t:571ms"/><circle cx="22.6" cy="10.6" r=".36" style="--t:593ms"/><circle cx="23.6" cy="10.6" r=".36" style="--t:615ms"/><circle cx="24.6" cy="10.6" r=".36" style="--t:637ms"/><circle cx="25.6" cy="10.6" r=".36" style="--t:659ms"/><circle cx="26.6" cy="10.6" r=".36" style="--t:681ms"/><circle cx="27.6" cy="10.6" r=".36" style="--t:703ms"/><circle cx="28.6" cy="10.6" r=".36" style="--t:725ms"/><circle cx="29.6" cy="10.6" r=".36" style="--t:747ms"/><circle cx="34.6" cy="10.6" r=".36" style="--t:857ms"/><circle cx="35.6" cy="10.6" r=".36" style="--t:879ms"/><circle cx="38.6" cy="10.6" r=".36" style="--t:945ms"/><circle cx="39.6" cy="10.6" r=".36" style="--t:967ms"/><circle cx="40.6" cy="10.6" r=".36" style="--t:989ms"/><circle cx="45.6" cy="10.6" r=".36" style="--t:1099ms"/><circle cx="46.6" cy="10.6" r=".36" style="--t:1121ms"/><circle cx="47.6" cy="10.6" r=".36" style="--t:1143ms"/><circle cx="50.6" cy="10.6" r=".36" style="--t:1209ms"/><circle cx="51.6" cy="10.6" r=".36" style="--t:1231ms"/><circle cx="54.6" cy="10.6" r=".36" style="--t:1297ms"/><circle cx="55.6" cy="10.6" r=".36" style="--t:1319ms"/><circle cx="1.6" cy="11.6" r=".36" style="--t:140ms"/><circle cx="2.6" cy="11.6" r=".36" style="--t:162ms"/><circle cx="4.6" cy="11.6" r=".36" style="--t:206ms"/><circle cx="5.6" cy="11.6" r=".36" style="--t:228ms"/><circle cx="8.6" cy="11.6" r=".36" style="--t:294ms"/><circle cx="9.6" cy="11.6" r=".36" style="--t:316ms"/><circle cx="10.6" cy="11.6" r=".36" style="--t:338ms"/><circle cx="12.6" cy="11.6" r=".36" style="--t:382ms"/><circle cx="13.6" cy="11.6" r=".36" style="--t:404ms"/><circle cx="14.6" cy="11.6" r=".36" style="--t:426ms"/><circle cx="18.6" cy="11.6" r=".36" style="--t:514ms"/><circle cx="19.6" cy="11.6" r=".36" style="--t:536ms"/><circle cx="20.6" cy="11.6" r=".36" style="--t:558ms"/><circle cx="21.6" cy="11.6" r=".36" style="--t:580ms"/><circle cx="22.6" cy="11.6" r=".36" style="--t:602ms"/><circle cx="23.6" cy="11.6" r=".36" style="--t:624ms"/><circle cx="24.6" cy="11.6" r=".36" style="--t:646ms"/><circle cx="25.6" cy="11.6" r=".36" style="--t:668ms"/><circle cx="26.6" cy="11.6" r=".36" style="--t:690ms"/><circle cx="27.6" cy="11.6" r=".36" style="--t:712ms"/><circle cx="28.6" cy="11.6" r=".36" style="--t:734ms"/><circle cx="29.6" cy="11.6" r=".36" style="--t:756ms"/><circle cx="30.6" cy="11.6" r=".36" style="--t:778ms"/><circle cx="34.6" cy="11.6" r=".36" style="--t:866ms"/><circle cx="35.6" cy="11.6" r=".36" style="--t:888ms"/><circle cx="38.6" cy="11.6" r=".36" style="--t:954ms"/><circle cx="39.6" cy="11.6" r=".36" style="--t:976ms"/><circle cx="40.6" cy="11.6" r=".36" style="--t:998ms"/><circle cx="45.6" cy="11.6" r=".36" style="--t:1108ms"/><circle cx="46.6" cy="11.6" r=".36" style="--t:1130ms"/><circle cx="47.6" cy="11.6" r=".36" style="--t:1152ms"/><circle cx="49.6" cy="11.6" r=".36" style="--t:1196ms"/><circle cx="50.6" cy="11.6" r=".36" style="--t:1218ms"/><circle cx="51.6" cy="11.6" r=".36" style="--t:1240ms"/><circle cx="54.6" cy="11.6" r=".36" style="--t:1306ms"/><circle cx="55.6" cy="11.6" r=".36" style="--t:1328ms"/><circle cx="1.6" cy="12.6" r=".36" style="--t:149ms"/><circle cx="2.6" cy="12.6" r=".36" style="--t:171ms"/><circle cx="4.6" cy="12.6" r=".36" style="--t:215ms"/><circle cx="5.6" cy="12.6" r=".36" style="--t:237ms"/><circle cx="8.6" cy="12.6" r=".36" style="--t:303ms"/><circle cx="9.6" cy="12.6" r=".36" style="--t:325ms"/><circle cx="10.6" cy="12.6" r=".36" style="--t:347ms"/><circle cx="12.6" cy="12.6" r=".36" style="--t:391ms"/><circle cx="13.6" cy="12.6" r=".36" style="--t:413ms"/><circle cx="14.6" cy="12.6" r=".36" style="--t:435ms"/><circle cx="17.6" cy="12.6" r=".36" style="--t:501ms"/><circle cx="18.6" cy="12.6" r=".36" style="--t:523ms"/><circle cx="19.6" cy="12.6" r=".36" style="--t:545ms"/><circle cx="24.6" cy="12.6" r=".36" style="--t:655ms"/><circle cx="25.6" cy="12.6" r=".36" style="--t:677ms"/><circle cx="28.6" cy="12.6" r=".36" style="--t:743ms"/><circle cx="29.6" cy="12.6" r=".36" style="--t:765ms"/><circle cx="30.6" cy="12.6" r=".36" style="--t:787ms"/><circle cx="34.6" cy="12.6" r=".36" style="--t:875ms"/><circle cx="35.6" cy="12.6" r=".36" style="--t:897ms"/><circle cx="38.6" cy="12.6" r=".36" style="--t:963ms"/><circle cx="39.6" cy="12.6" r=".36" style="--t:985ms"/><circle cx="40.6" cy="12.6" r=".36" style="--t:1007ms"/><circle cx="45.6" cy="12.6" r=".36" style="--t:1117ms"/><circle cx="46.6" cy="12.6" r=".36" style="--t:1139ms"/><circle cx="47.6" cy="12.6" r=".36" style="--t:1161ms"/><circle cx="49.6" cy="12.6" r=".36" style="--t:1205ms"/><circle cx="50.6" cy="12.6" r=".36" style="--t:1227ms"/><circle cx="51.6" cy="12.6" r=".36" style="--t:1249ms"/><circle cx="54.6" cy="12.6" r=".36" style="--t:1315ms"/><circle cx="55.6" cy="12.6" r=".36" style="--t:1337ms"/><circle cx="1.6" cy="13.6" r=".36" style="--t:158ms"/><circle cx="2.6" cy="13.6" r=".36" style="--t:180ms"/><circle cx="3.6" cy="13.6" r=".36" style="--t:202ms"/><circle cx="4.6" cy="13.6" r=".36" style="--t:224ms"/><circle cx="5.6" cy="13.6" r=".36" style="--t:246ms"/><circle cx="8.6" cy="13.6" r=".36" style="--t:312ms"/><circle cx="9.6" cy="13.6" r=".36" style="--t:334ms"/><circle cx="10.6" cy="13.6" r=".36" style="--t:356ms"/><circle cx="12.6" cy="13.6" r=".36" style="--t:400ms"/><circle cx="13.6" cy="13.6" r=".36" style="--t:422ms"/><circle cx="14.6" cy="13.6" r=".36" style="--t:444ms"/><circle cx="17.6" cy="13.6" r=".36" style="--t:510ms"/><circle cx="18.6" cy="13.6" r=".36" style="--t:532ms"/><circle cx="19.6" cy="13.6" r=".36" style="--t:554ms"/><circle cx="24.6" cy="13.6" r=".36" style="--t:664ms"/><circle cx="25.6" cy="13.6" r=".36" style="--t:686ms"/><circle cx="29.6" cy="13.6" r=".36" style="--t:774ms"/><circle cx="30.6" cy="13.6" r=".36" style="--t:796ms"/><circle cx="34.6" cy="13.6" r=".36" style="--t:884ms"/><circle cx="35.6" cy="13.6" r=".36" style="--t:906ms"/><circle cx="38.6" cy="13.6" r=".36" style="--t:972ms"/><circle cx="39.6" cy="13.6" r=".36" style="--t:994ms"/><circle cx="40.6" cy="13.6" r=".36" style="--t:1016ms"/><circle cx="45.6" cy="13.6" r=".36" style="--t:1126ms"/><circle cx="46.6" cy="13.6" r=".36" style="--t:1148ms"/><circle cx="47.6" cy="13.6" r=".36" style="--t:1170ms"/><circle cx="50.6" cy="13.6" r=".36" style="--t:1236ms"/><circle cx="51.6" cy="13.6" r=".36" style="--t:1258ms"/><circle cx="54.6" cy="13.6" r=".36" style="--t:1324ms"/><circle cx="55.6" cy="13.6" r=".36" style="--t:1346ms"/><circle cx="2.6" cy="14.6" r=".36" style="--t:189ms"/><circle cx="3.6" cy="14.6" r=".36" style="--t:211ms"/><circle cx="4.6" cy="14.6" r=".36" style="--t:233ms"/><circle cx="5.6" cy="14.6" r=".36" style="--t:255ms"/><circle cx="8.6" cy="14.6" r=".36" style="--t:321ms"/><circle cx="9.6" cy="14.6" r=".36" style="--t:343ms"/><circle cx="12.6" cy="14.6" r=".36" style="--t:409ms"/><circle cx="13.6" cy="14.6" r=".36" style="--t:431ms"/><circle cx="14.6" cy="14.6" r=".36" style="--t:453ms"/><circle cx="17.6" cy="14.6" r=".36" style="--t:519ms"/><circle cx="18.6" cy="14.6" r=".36" style="--t:541ms"/><circle cx="19.6" cy="14.6" r=".36" style="--t:563ms"/><circle cx="23.6" cy="14.6" r=".36" style="--t:651ms"/><circle cx="24.6" cy="14.6" r=".36" style="--t:673ms"/><circle cx="25.6" cy="14.6" r=".36" style="--t:695ms"/><circle cx="28.6" cy="14.6" r=".36" style="--t:761ms"/><circle cx="29.6" cy="14.6" r=".36" style="--t:783ms"/><circle cx="30.6" cy="14.6" r=".36" style="--t:805ms"/><circle cx="34.6" cy="14.6" r=".36" style="--t:893ms"/><circle cx="35.6" cy="14.6" r=".36" style="--t:915ms"/><circle cx="38.6" cy="14.6" r=".36" style="--t:981ms"/><circle cx="39.6" cy="14.6" r=".36" style="--t:1003ms"/><circle cx="40.6" cy="14.6" r=".36" style="--t:1025ms"/><circle cx="45.6" cy="14.6" r=".36" style="--t:1135ms"/><circle cx="46.6" cy="14.6" r=".36" style="--t:1157ms"/><circle cx="47.6" cy="14.6" r=".36" style="--t:1179ms"/><circle cx="50.6" cy="14.6" r=".36" style="--t:1245ms"/><circle cx="51.6" cy="14.6" r=".36" style="--t:1267ms"/><circle cx="52.6" cy="14.6" r=".36" style="--t:1289ms"/><circle cx="53.6" cy="14.6" r=".36" style="--t:1311ms"/><circle cx="54.6" cy="14.6" r=".36" style="--t:1333ms"/><circle cx="55.6" cy="14.6" r=".36" style="--t:1355ms"/><circle cx="3.6" cy="15.6" r=".36" style="--t:220ms"/><circle cx="4.6" cy="15.6" r=".36" style="--t:242ms"/><circle cx="5.6" cy="15.6" r=".36" style="--t:264ms"/><circle cx="6.6" cy="15.6" r=".36" style="--t:286ms"/><circle cx="7.6" cy="15.6" r=".36" style="--t:308ms"/><circle cx="8.6" cy="15.6" r=".36" style="--t:330ms"/><circle cx="9.6" cy="15.6" r=".36" style="--t:352ms"/><circle cx="12.6" cy="15.6" r=".36" style="--t:418ms"/><circle cx="13.6" cy="15.6" r=".36" style="--t:440ms"/><circle cx="14.6" cy="15.6" r=".36" style="--t:462ms"/><circle cx="18.6" cy="15.6" r=".36" style="--t:550ms"/><circle cx="19.6" cy="15.6" r=".36" style="--t:572ms"/><circle cx="20.6" cy="15.6" r=".36" style="--t:594ms"/><circle cx="21.6" cy="15.6" r=".36" style="--t:616ms"/><circle cx="22.6" cy="15.6" r=".36" style="--t:638ms"/><circle cx="23.6" cy="15.6" r=".36" style="--t:660ms"/><circle cx="24.6" cy="15.6" r=".36" style="--t:682ms"/><circle cx="25.6" cy="15.6" r=".36" style="--t:704ms"/><circle cx="26.6" cy="15.6" r=".36" style="--t:726ms"/><circle cx="27.6" cy="15.6" r=".36" style="--t:748ms"/><circle cx="28.6" cy="15.6" r=".36" style="--t:770ms"/><circle cx="29.6" cy="15.6" r=".36" style="--t:792ms"/><circle cx="34.6" cy="15.6" r=".36" style="--t:902ms"/><circle cx="35.6" cy="15.6" r=".36" style="--t:924ms"/><circle cx="38.6" cy="15.6" r=".36" style="--t:990ms"/><circle cx="39.6" cy="15.6" r=".36" style="--t:1012ms"/><circle cx="40.6" cy="15.6" r=".36" style="--t:1034ms"/><circle cx="45.6" cy="15.6" r=".36" style="--t:1144ms"/><circle cx="46.6" cy="15.6" r=".36" style="--t:1166ms"/><circle cx="47.6" cy="15.6" r=".36" style="--t:1188ms"/><circle cx="48.6" cy="15.6" r=".36" style="--t:1210ms"/><circle cx="49.6" cy="15.6" r=".36" style="--t:1232ms"/><circle cx="50.6" cy="15.6" r=".36" style="--t:1254ms"/><circle cx="51.6" cy="15.6" r=".36" style="--t:1276ms"/><circle cx="52.6" cy="15.6" r=".36" style="--t:1298ms"/><circle cx="53.6" cy="15.6" r=".36" style="--t:1320ms"/><circle cx="54.6" cy="15.6" r=".36" style="--t:1342ms"/><circle cx="55.6" cy="15.6" r=".36" style="--t:1364ms"/><circle cx="56.6" cy="15.6" r=".36" style="--t:1386ms"/><circle cx="57.6" cy="15.6" r=".36" style="--t:1408ms"/><circle cx="58.6" cy="15.6" r=".36" style="--t:1430ms"/><circle cx="4.6" cy="16.6" r=".36" style="--t:251ms"/><circle cx="5.6" cy="16.6" r=".36" style="--t:273ms"/><circle cx="6.6" cy="16.6" r=".36" style="--t:295ms"/><circle cx="7.6" cy="16.6" r=".36" style="--t:317ms"/><circle cx="12.6" cy="16.6" r=".36" style="--t:427ms"/><circle cx="13.6" cy="16.6" r=".36" style="--t:449ms"/><circle cx="14.6" cy="16.6" r=".36" style="--t:471ms"/><circle cx="19.6" cy="16.6" r=".36" style="--t:581ms"/><circle cx="20.6" cy="16.6" r=".36" style="--t:603ms"/><circle cx="21.6" cy="16.6" r=".36" style="--t:625ms"/><circle cx="22.6" cy="16.6" r=".36" style="--t:647ms"/><circle cx="23.6" cy="16.6" r=".36" style="--t:669ms"/><circle cx="26.6" cy="16.6" r=".36" style="--t:735ms"/><circle cx="27.6" cy="16.6" r=".36" style="--t:757ms"/><circle cx="28.6" cy="16.6" r=".36" style="--t:779ms"/><circle cx="34.6" cy="16.6" r=".36" style="--t:911ms"/><circle cx="35.6" cy="16.6" r=".36" style="--t:933ms"/><circle cx="38.6" cy="16.6" r=".36" style="--t:999ms"/><circle cx="39.6" cy="16.6" r=".36" style="--t:1021ms"/><circle cx="40.6" cy="16.6" r=".36" style="--t:1043ms"/><circle cx="45.6" cy="16.6" r=".36" style="--t:1153ms"/><circle cx="46.6" cy="16.6" r=".36" style="--t:1175ms"/><circle cx="47.6" cy="16.6" r=".36" style="--t:1197ms"/><circle cx="48.6" cy="16.6" r=".36" style="--t:1219ms"/><circle cx="49.6" cy="16.6" r=".36" style="--t:1241ms"/><circle cx="50.6" cy="16.6" r=".36" style="--t:1263ms"/><circle cx="51.6" cy="16.6" r=".36" style="--t:1285ms"/><circle cx="52.6" cy="16.6" r=".36" style="--t:1307ms"/><circle cx="53.6" cy="16.6" r=".36" style="--t:1329ms"/><circle cx="54.6" cy="16.6" r=".36" style="--t:1351ms"/><circle cx="55.6" cy="16.6" r=".36" style="--t:1373ms"/><circle cx="56.6" cy="16.6" r=".36" style="--t:1395ms"/><circle cx="57.6" cy="16.6" r=".36" style="--t:1417ms"/><circle cx="58.6" cy="16.6" r=".36" style="--t:1439ms"/><circle cx="54.6" cy="17.6" r=".36" style="--t:1360ms"/><circle cx="55.6" cy="17.6" r=".36" style="--t:1382ms"/><circle cx="54.6" cy="18.6" r=".36" style="--t:1369ms"/><circle cx="55.6" cy="18.6" r=".36" style="--t:1391ms"/><circle cx="54.6" cy="19.6" r=".36" style="--t:1378ms"/><circle cx="55.6" cy="19.6" r=".36" style="--t:1400ms"/><circle cx="54.6" cy="20.6" r=".36" style="--t:1387ms"/><circle cx="55.6" cy="20.6" r=".36" style="--t:1409ms"/></svg>
+      </div>
+      <div class="footer-meta frame">
+        <span><a href="https://github.com/Priyadharshan0903/Kodi">Source ↗</a> <a href="https://github.com/Priyadharshan0903/Kodi/issues">Feedback ↗</a></span>
+        <a class="footer-hello" href="https://github.com/Priyadharshan0903/Kodi/issues">Say hello on GitHub ↗</a>
+        <span><span lang="ta">கொடி</span> is Tamil for clothesline</span>
+      </div>
     </footer>
-    <dialog id="viewer" aria-labelledby="viewer-name">
-      <header>
-        <strong id="viewer-name">Image</strong
-        ><button type="button" data-close>Close ×</button>
+    <dialog id="viewer" class="window-dialog" aria-labelledby="viewer-name">
+      <header class="dialog-bar">
+        <span class="lights"
+          ><button type="button" data-close aria-label="Close viewer"></button
+          ><i></i><i></i
+        ></span>
+        <p class="dialog-title"><strong id="viewer-name">Image</strong><span id="viewer-size"></span></p>
+        <button type="button" class="dialog-close" data-close>Close ×</button>
       </header>
-      <img
-        id="full-image"
-        src="assets/tide.jpg"
-        alt="Selected image"
-        width="1850"
-        height="1233"
-      />
-      <canvas id="ink" aria-label="Draw on the selected image" hidden></canvas>
+      <div class="viewer-stage">
+        <div class="viewer-print">
+          <img class="viewer-peg" src="assets/peg.svg" width="22" height="55" alt="" />
+          <img
+            id="full-image"
+            src="assets/shot-kolam.png"
+            alt="Selected image"
+            width="960"
+            height="640"
+          />
+          <canvas id="ink" aria-label="Draw on the selected image" hidden></canvas>
+        </div>
+      </div>
       <div class="viewer-actions">
         <button type="button" id="mark">Mark up image</button>
         <div id="ink-tools" hidden>
-          <label
-            >Pen <input type="color" id="ink-color" value="#e45940" /></label
+          <label class="pen"
+            >Pen <input type="color" id="ink-color" value="#ef7d2d" /></label
           ><button id="ink-undo" type="button" disabled>Undo stroke</button
-          ><button id="ink-save" type="button" disabled>Save a copy</button>
+          ><button id="ink-save" type="button" disabled>Save a copy to the line</button>
         </div>
         <span id="ink-status" role="status"></span>
+        <span class="dialog-hint">Esc closes</span>
       </div>
     </dialog>
-    <dialog id="crop-dialog" aria-labelledby="crop-title">
-      <header>
-        <div>
+    <dialog id="crop-dialog" class="window-dialog" aria-labelledby="crop-title">
+      <header class="dialog-bar">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div class="dialog-title">
           <strong id="crop-title">Capture a selection</strong>
           <p id="crop-help">
             Drag across the Kodi desktop. Arrow keys move the selection. Shift
             and arrows resize it.
           </p>
         </div>
-        <button type="button" data-close>Cancel</button>
+        <button type="button" class="dialog-close" data-close>Cancel</button>
       </header>
       <div class="crop-area">
         <div
