@@ -182,29 +182,29 @@
   // Start with working image files that can be copied and saved like imported files.
   add(
     {
-      url: "assets/sample-weekend.png",
-      name: "Weekend.png",
+      url: "assets/shot-boarding.png",
+      name: "Boarding pass.png",
       width: 960,
-      height: 680,
+      height: 640,
     },
     false,
   );
   add(
     {
-      url: "assets/sample-palette.png",
-      name: "Colour study.png",
+      url: "assets/shot-weather.png",
+      name: "Weather.png",
       width: 960,
-      height: 680,
+      height: 640,
     },
     false,
   );
   select(
     add(
       {
-        url: "assets/tide.jpg",
-        name: "Low tide.jpg",
-        width: 1850,
-        height: 1233,
+        url: "assets/shot-kolam.png",
+        name: "Kolam.png",
+        width: 960,
+        height: 640,
       },
       false,
     ),
