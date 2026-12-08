@@ -1,12 +1,78 @@
-# Kodi
+<p align="center">
+  <img src="docs/images/banner.png" alt="Kodi: your screenshots on a clothesline that drops from the Mac's notch" width="100%" />
+</p>
 
-A native macOS screenshot clothesline. Rest the pointer at the camera notch, or at the top center of a display without a notch, and your screenshots drop into reach. Move away and the line slides back above the screen.
+<h1 align="center">Kodi · கொடி</h1>
 
-## Website
+<p align="center">
+  <b>A clothesline for your screenshots.</b><br />
+  Rest the pointer at the notch and your latest screenshots drop into reach.<br />
+  Move away and the line slides back above the screen.
+</p>
 
-The product landing page lives in `website/`, with a browser edition for capturing its own desktop, opening local images, and collecting them on the clothesline. It also includes appearance controls, the [Mac pilot download and first-open instructions](https://priyadharshan0903.github.io/Kodi/#install), and a source-build option. Preview it locally and configure GitHub Pages using [the website guide](docs/website.md). The `Deploy website` workflow validates pull requests and publishes website changes from `master` once Pages is enabled.
+<p align="center">
+  <a href="https://github.com/Priyadharshan0903/Kodi/releases/download/v0.5.0-pilot.2/Kodi.dmg"><b>Download Kodi</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://priyadharshan0903.github.io/Kodi/">Try it in your browser</a>
+  &nbsp;·&nbsp;
+  <a href="#run">Build from source</a>
+</p>
 
-Agents can find the browser demo, Mac app documentation, and build instructions in [llms.txt](https://priyadharshan0903.github.io/Kodi/llms.txt).
+<p align="center">
+  <img alt="macOS 14 or later" src="https://img.shields.io/badge/macOS-14%2B-10262a?style=flat-square&logo=apple&logoColor=white" />
+  <img alt="Apple silicon and Intel" src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-e2a560?style=flat-square" />
+  <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-ef7d2d?style=flat-square&logo=swift&logoColor=white" />
+  <img alt="No network connection" src="https://img.shields.io/badge/network-none-82bbb6?style=flat-square" />
+</p>
+
+*Kodi (கொடி) is Tamil for clothesline.*
+
+## Every gesture does one thing
+
+| | |
+|:--|:--|
+| **Rest at the notch** | The line drops after 0.3 seconds. No notch? Use the centre of the menu bar. |
+| **Click** | Open the screenshot. Space gives you Quick Look. |
+| **Drag** | Drop the file into any app. Right-click and choose Share for AirDrop, Messages and Mail. |
+| **Pin** | Right-click and choose Pin. Pinned shots hang first and survive a relaunch. |
+| **Let it go** | Click the × to move a shot to the Trash. Undo or ⌘Z hangs it back up. |
+| **Search** | Press ⌃⌥F and type. Kodi reads the words inside your screenshots, on your Mac. |
+
+## Pick a look
+
+Start from a look, then change the frame, the peg, the line and the size one at a time.
+
+<p align="center">
+  <img src="docs/images/looks.png" alt="The Minimal and Original looks, rendered by the app" width="100%" />
+</p>
+
+Settings shows your clothesline live across the top of the window and follows the system's light or dark appearance.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png" />
+    <img src="docs/images/settings-light.png" alt="Kodi Settings, Appearance tab" width="640" />
+  </picture>
+</p>
+
+## Try it in your browser
+
+[The website](https://priyadharshan0903.github.io/Kodi/) is a working demo. Hover the notch in its menu bar to drop the line, capture the page with Screen, Window or Selection, open your own images, and search the words inside the example screenshots.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/website-hero.jpg" alt="The website's live desktop with the clothesline down" /></td>
+    <td width="50%"><img src="docs/images/website-search.jpg" alt="Searching the line for chennai on the website" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/website-questions.jpg" alt="Questions hanging on a line" /></td>
+    <td width="50%"><img src="docs/images/website-footer.jpg" alt="The footer with கொடி drawn in dots" /></td>
+  </tr>
+</table>
+
+The site lives in `website/` as plain HTML, CSS and JavaScript with no build step. Preview it locally and configure GitHub Pages using [the website guide](docs/website.md). The `Deploy website` workflow validates pull requests and publishes website changes from `master` once Pages is enabled. Agents can find the browser demo, Mac app documentation and build instructions in [llms.txt](https://priyadharshan0903.github.io/Kodi/llms.txt).
+
+The first time you open the downloaded app, follow [the first-open steps](https://priyadharshan0903.github.io/Kodi/#install): Kodi is ad-hoc signed and not yet notarized by Apple.
 
 ## Run
 
