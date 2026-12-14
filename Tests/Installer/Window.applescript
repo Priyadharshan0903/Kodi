@@ -1,20 +1,17 @@
--- Identify the reopened volume's own window without changing its view settings.
+-- Open the volume in Finder exactly as a downloader would; leave its view settings alone.
 on run argv
-    set rootFolder to (POSIX file (item 1 of argv)) as alias
-    set rootPath to POSIX path of rootFolder
+    set mountedDisk to (POSIX file (item 1 of argv)) as alias
+    set diskName to name of (info for mountedDisk)
     tell application "Finder"
         activate
-        open rootFolder
+        open mountedDisk
         repeat 20 times
-            repeat with w in Finder windows
-                if (POSIX path of (target of w as alias)) = rootPath then
-                    set index of w to 1
-                    log ("Finder window: " & (name of w) & ", icon size: " & (icon size of icon view options of w))
-                    return id of w
-                end if
-            end repeat
+            if exists Finder window diskName then
+                set index of Finder window diskName to 1
+                return id of Finder window diskName
+            end if
             delay 1
         end repeat
+        error "Finder did not open " & diskName & ". Windows: " & (name of every Finder window as string)
     end tell
-    error "Finder did not open the mounted installer at " & rootPath
 end run
