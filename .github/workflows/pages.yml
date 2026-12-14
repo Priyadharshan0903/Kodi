@@ -26,6 +26,10 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
+    outputs:
+      pages_artifact: ${{ env.PAGES_ARTIFACT }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check website files and links
@@ -46,6 +50,12 @@ jobs:
           python3 -m http.server 8743 --bind 127.0.0.1 --directory website &
           trap 'kill "$!"' EXIT
           CHROME_PATH="$(command -v google-chrome)" npm run test:raster --prefix Tests/Website
+      - name: Upload the validated site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          name: ${{ env.PAGES_ARTIFACT }}
+          path: website
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
@@ -61,9 +71,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        with:
-          path: website
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        with:
+          artifact_name: ${{ needs.validate.outputs.pages_artifact }}
