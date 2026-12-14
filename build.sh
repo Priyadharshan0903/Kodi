@@ -66,9 +66,11 @@ codesign --force --sign - --identifier local.kodi "$APP"
 codesign --verify --deep --strict "$APP"
 if [ "${1:-}" = --dmg ]; then
     # Give Finder one background representation for each display scale, at the same point size.
-    sips -s format tiff -z 452 720 -s dpiWidth 72 -s dpiHeight 72 Assets/Installer/Welcome.png \
+    retina_width=$(sips -g pixelWidth Assets/Installer/Welcome.png | awk '/pixelWidth:/ {print $2}')
+    sips -s format tiff -s formatOptions lzw --resampleWidth "$((retina_width / 2))" \
+        -s dpiWidth 72 -s dpiHeight 72 Assets/Installer/Welcome.png \
         --out "$STAGING_DIR/welcome.tiff" >/dev/null
-    sips -s format tiff -s dpiWidth 144 -s dpiHeight 144 Assets/Installer/Welcome.png \
+    sips -s format tiff -s formatOptions lzw -s dpiWidth 144 -s dpiHeight 144 Assets/Installer/Welcome.png \
         --out "$STAGING_DIR/welcome@2x.tiff" >/dev/null
     tiffutil -cathidpicheck "$STAGING_DIR/welcome.tiff" "$STAGING_DIR/welcome@2x.tiff" \
         -out "$STAGING_DIR/Welcome.tiff"

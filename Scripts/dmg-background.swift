@@ -3,7 +3,9 @@ import ImageIO
 import UniformTypeIdentifiers
 
 // Draw in Finder points. The exported image carries a 144 dpi resolution for Retina displays.
-let width = 720, height = 452, scale = 2
+// Finder anchors pictures at the upper left. Keep the install steps in its
+// 720-point opening window and extend the scene for expanded windows.
+let width = 5120, height = 2880, scale = 2
 let output = URL(fileURLWithPath: CommandLine.arguments[1])
 let assets = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .deletingLastPathComponent().appendingPathComponent("website/assets")
@@ -66,6 +68,7 @@ text("Drag the hanging app into Applications.", x: 39, y: 123,
 let wire = NSBezierPath()
 wire.move(to: CGPoint(x: 327, y: -3))
 wire.curve(to: CGPoint(x: 724, y: 17), controlPoint1: CGPoint(x: 458, y: 50), controlPoint2: CGPoint(x: 583, y: 60))
+wire.curve(to: CGPoint(x: 800, y: -8), controlPoint1: CGPoint(x: 750, y: 9), controlPoint2: CGPoint(x: 775, y: 1))
 stroke(wire, color(0x6b7469), 1.25)
 hang("shot-kolam.png", at: CGPoint(x: 452, y: 32), angle: -8, size: CGSize(width: 103, height: 79))
 hang("shot-recipe.png", at: CGPoint(x: 574, y: 41), angle: 6, size: CGSize(width: 110, height: 84))
@@ -115,6 +118,16 @@ context.restoreGState()
 text("Open Kodi from Applications.", x: 38, y: 363, font: "Georgia", size: 23, tint: ink)
 text("Hover at the notch to reveal the line. Point at a screenshot and press Space to preview it.",
      x: 39, y: 405, font: "HelveticaNeue", size: 14, tint: ink)
+
+// The wider view reveals another row of prints beyond the installation steps.
+let lowerWire = NSBezierPath()
+lowerWire.move(to: CGPoint(x: -3, y: 491))
+lowerWire.curve(to: CGPoint(x: 1970, y: 343),
+                controlPoint1: CGPoint(x: 650, y: 625), controlPoint2: CGPoint(x: 1320, y: 589))
+stroke(lowerWire, color(0xb2ac98), 1.25)
+hang("shot-boarding.png", at: CGPoint(x: 756, y: 568), angle: 5, size: CGSize(width: 123, height: 94))
+hang("shot-calendar.png", at: CGPoint(x: 944, y: 562), angle: -4, size: CGSize(width: 105, height: 81))
+hang("shot-review.png", at: CGPoint(x: 1108, y: 549), angle: -6, size: CGSize(width: 116, height: 90))
 
 let destination = CGImageDestinationCreateWithURL(output as CFURL, UTType.png.identifier as CFString, 1, nil)!
 CGImageDestinationAddImage(destination, context.makeImage()!, [

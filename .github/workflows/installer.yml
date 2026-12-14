@@ -28,14 +28,21 @@ jobs:
           test "$(readlink "$mount_dir/Applications")" = /Applications
           codesign --verify --strict --deep "$mount_dir/Kodi.app"
           lipo "$mount_dir/Kodi.app/Contents/MacOS/Kodi" -verify_arch arm64 x86_64
-          window_id=$(osascript Tests/Installer/Window.applescript "$mount_dir")
           # Finder can return the window before its first frame is painted.
-          for attempt in 1 2 3; do
-            screencapture -x -o -l "$window_id" .build/Installer-window.png
-            if swift Tests/Installer/Artwork.swift .build/Installer-window.png; then exit 0; fi
-            sleep 2
-          done
-          exit 1
+          capture_window() {
+            local screenshot="$1"
+            shift
+            local window_id
+            window_id=$(osascript Tests/Installer/Window.applescript "$mount_dir" "$@") || return 1
+            for attempt in 1 2 3; do
+              sleep 2
+              screencapture -x -o -l "$window_id" "$screenshot" || continue
+              if swift Tests/Installer/Artwork.swift "$screenshot" "$@"; then return 0; fi
+            done
+            return 1
+          }
+          capture_window .build/Installer-window.png
+          capture_window .build/Installer-expanded.png --expanded
       - name: Save verified installer and Finder screenshot
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -43,6 +50,7 @@ jobs:
           path: |
             .build/Kodi.dmg
             .build/Installer-window.png
+            .build/Installer-expanded.png
           include-hidden-files: true
           if-no-files-found: error
       - name: Save Finder screenshot for diagnosis
@@ -50,6 +58,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: finder-diagnostics
-          path: .build/Installer-window.png
+          path: .build/Installer-*.png
           include-hidden-files: true
           if-no-files-found: ignore
