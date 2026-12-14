@@ -226,6 +226,19 @@ enum FeatureChecks {
         try await Task.sleep(for: .milliseconds(30))
         check(pointerChecks.value == 2, "Events from other threads are coalesced too")
 
+        // A card must be discoverable by position before the shelf has received a click or hover event.
+        let viewport = NSView(frame: NSRect(x: 0, y: 0, width: 80, height: 50))
+        let card = PreviewHitArea.Area(frame: NSRect(x: 20, y: 10, width: 100, height: 30))
+        viewport.clipsToBounds = true
+        viewport.addSubview(card)
+        let insideCard = NSPoint(x: 45, y: 25)
+        check(card.containsPointer(insideCard, from: viewport), "First hover finds the image without keyboard focus")
+        check(!card.containsPointer(NSPoint(x: 10, y: 25), from: viewport), "Line background has no preview target")
+        check(!card.containsPointer(NSPoint(x: 90, y: 25), from: viewport), "A clipped image cannot claim Space")
+        check(card.hitTest(insideCard) == nil, "The preview area leaves clicks and drags to the image")
+        viewport.isHidden = true
+        check(!card.containsPointer(insideCard, from: viewport), "Hiding a card's ancestor removes its preview target")
+
         // Line keys: exact modifier matching, so ⌘⌥C or ⇧Space never trigger a line action.
         let copyKey = KeyCombination.copy.keyCode
         check(LineKey.matching(keyCode: copyKey, modifiers: [.command]) == .copy, "⌘C is Copy")

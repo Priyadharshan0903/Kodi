@@ -217,6 +217,25 @@
     $("viewer-name").textContent = rec.name;
     $("viewer").showModal();
   }
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key !== " " || event.defaultPrevented || event.isComposing ||
+      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      document.querySelector("dialog[open], .window-picker") ||
+      $("line").inert || dragged
+    ) return;
+
+    const shot = line.querySelector(".shot:hover");
+    if (!shot) return;
+    // Keep Space available to the search field and to other focused controls.
+    const focus = document.activeElement;
+    if (focus !== document.body && !focus.matches("#line-items .shot")) return;
+    event.preventDefault();
+    if (!event.repeat) {
+      select(shot.closest(".line-item").dataset.id);
+      enlarge();
+    }
+  });
   $("preview-zoom").onclick = enlarge;
   $("enlarge").onclick = enlarge;
   $("keep").onclick = () => retain(selected);

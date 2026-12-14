@@ -7,7 +7,18 @@ import SwiftUI
 import os
 
 final class ShelfPanel: NSPanel {
+    let previewAreas = NSHashTable<PreviewHitArea.Area>.weakObjects()
+    var previewLayoutChanged: (() -> Void)?
+    var previewOnlyFocus = false
     var reverseHorizontalScrolling = false
+
+    func screenshot(at screenPoint: NSPoint) -> Shot? {
+        guard frame.contains(screenPoint),
+              NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0) == windowNumber
+        else { return nil }
+        let point = convertPoint(fromScreen: screenPoint)
+        return previewAreas.allObjects.first { $0.containsPointer(point, from: nil) }?.shot
+    }
 
     private func handleScroll(_ event: NSEvent) {
         guard reverseHorizontalScrolling, event.type == .scrollWheel,
@@ -30,9 +41,10 @@ final class ShelfPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
-        // A click on the line gives it keyboard focus without activating Kodi, so line keys
-        // (Space, ⌘⌫, ⌘C…) work only after the person has deliberately chosen the line.
-        if !isKeyWindow, [.leftMouseDown, .rightMouseDown].contains(event.type) { makeKey() }
+        if [.leftMouseDown, .rightMouseDown].contains(event.type) {
+            previewOnlyFocus = false
+            if !isKeyWindow { makeKey() }
+        }
         handleScroll(event)
     }
 
@@ -108,6 +120,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     private var globalShortcutIDs: [GlobalShortcut: UInt32] = [:]
     let shortcutStatus = ShortcutStatus()
     private var keyMonitor: Any?
+    private var hoverSpaceID: UInt32?
+    private var hoverPreviewTimer: Timer?
     /// A line shown with the keyboard shortcut stays down until the pointer visits it, or briefly.
     private var revealedByShortcut = false
     private var shortcutRevealWork: DispatchWorkItem?
@@ -142,6 +156,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
                     share: { [weak self] shots in self?.share(shots) },
                     quickLook: { [weak self] shot in self?.showQuickLook(from: shot) })))
         hosting.sizingOptions = []
+        panel.previewLayoutChanged = { [pointerUpdates] in pointerUpdates.signal() }
         panel.contentView = hosting
         panel.delegate = self
         if let iconURL = Bundle.main.url(forResource: "Kodi", withExtension: "icns"),
@@ -335,7 +350,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     }
 
     private func installHoverMonitoring() {
-        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
+        let events: NSEvent.EventTypeMask = [
+            .mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel,
+        ]
         // Mouse-only monitoring does not request keyboard monitoring or Accessibility access.
         let pointerUpdates = pointerUpdates
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { _ in pointerUpdates.signal() }
@@ -371,6 +388,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
 
     private func updatePointer() {
         let pointer = NSEvent.mouseLocation
+        updateHoverPreview()
         let target = revealDisplay(at: pointer)
         if target == nil { hoverSuppressed = false }
         if state.expanded, let screen {
@@ -495,6 +513,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         let target: CGFloat = expanded ? 1 : 0
         state.expanded = expanded
         state.transitioning = true
+        releaseHoverPreview()
         if !expanded {
             store.endSearch()
             store.clearSelection()
@@ -536,6 +555,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
     }
     private func finishTransition(_ expanded: Bool) {
         state.transitioning = false
+        updateHoverPreview()
         if !expanded { panel.orderOut(nil) } else { scheduleHideIfNeeded() }
     }
     /// Reasons the line stays down after the pointer leaves it. Checked when a hide is scheduled and
@@ -651,11 +671,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         }
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        if notification.object as? NSWindow === panel { pointerUpdates.signal() }
+    }
+
     func windowDidResignKey(_ notification: Notification) {
         // Clicking elsewhere closes an empty search. Either way the line may now tuck away.
         guard let window = notification.object as? NSWindow, window === panel else { return }
+        panel.previewOnlyFocus = false
         if store.query.isEmpty { store.endSearch() }
-        updatePointer()
+        pointerUpdates.signal()
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -688,6 +713,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        hoverPreviewTimer?.invalidate()
         HotKeyCenter.shared.unregisterAll()
         store.shutdown()
         animationGeneration += 1
@@ -722,6 +748,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         if !lineIsOpenHere { setExpanded(true) }
         store.beginSearch()
         // The panel never activates Kodi, but it can take the keyboard for the search field.
+        panel.previewOnlyFocus = false
         panel.makeKey()
     }
 
@@ -733,7 +760,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
             return
         }
         if let shot, store.verified([shot]).isEmpty { return }
-        let candidates = store.selection.isEmpty ? store.visibleShots : store.selectedShots
+        let useSelection = !store.selection.isEmpty && (shot.map { store.selection.contains($0.url) } ?? true)
+        let candidates = useSelection ? store.selectedShots : store.visibleShots
         // Neighbors are only for paging, so a changed one is left out without interrupting the preview.
         let list = store.verified(candidates, reportingSkipped: false)
         guard !list.isEmpty else { return }
@@ -799,9 +827,63 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         }
     }
 
-    /// A local monitor sees only key events macOS delivers to Kodi. Line keys are handled when they
-    /// are addressed to the line's panel, which holds keyboard focus only after a click on the line
-    /// or ⌃⌥F. Typing in other apps never reaches it, and the search field keeps its own keys.
+    private var hoverPreviewShot: Shot? {
+        guard state.expanded, !state.transitioning, panel.isVisible, panel.isOnActiveSpace,
+              !panel.ignoresMouseEvents, !quickLook.isVisible, !sharing.isOpen, !choosingFolder,
+              NSApp.modalWindow == nil, !(NSApp.keyWindow?.firstResponder is NSText),
+              NSEvent.pressedMouseButtons == 0,
+              RunLoop.current.currentMode != .eventTracking
+        else { return nil }
+        return panel.screenshot(at: NSEvent.mouseLocation)
+    }
+
+    private func releaseHoverPreview() {
+        hoverPreviewTimer?.invalidate()
+        hoverPreviewTimer = nil
+        if let hoverSpaceID { HotKeyCenter.shared.unregister(hoverSpaceID) }
+        hoverSpaceID = nil
+        if panel.previewOnlyFocus {
+            panel.previewOnlyFocus = false
+            if panel.isKeyWindow {
+                // Ordering out releases the nonactivating panel's keyboard focus back to the
+                // previous app. Keep the shelf visible if it is still expanded.
+                let keepVisible = state.expanded && panel.isOnActiveSpace
+                panel.orderOut(nil)
+                if keepVisible { presentPanel() }
+            }
+        }
+    }
+
+    private func updateHoverPreview() {
+        guard !panel.isKeyWindow || panel.previewOnlyFocus, hoverPreviewShot != nil else {
+            releaseHoverPreview()
+            return
+        }
+        guard hoverSpaceID == nil, !panel.previewOnlyFocus else { return }
+        let space = KeyCombination.quickLook
+        hoverSpaceID = HotKeyCenter.shared.register(keyCode: space.keyCode, modifiers: []) { [weak self] in
+            guard let self else { return }
+            let shot = self.hoverPreviewShot
+            self.releaseHoverPreview()
+            guard let shot else { return }
+            self.panel.makeKey()
+            self.showQuickLook(from: shot)
+        }
+        if hoverSpaceID == nil {
+            // Some macOS configurations refuse an unmodified hot key. Borrow focus for
+            // Quick Look only until the pointer leaves, or a click chooses the shelf.
+            panel.previewOnlyFocus = true
+            panel.makeKey()
+        }
+        // A different window can cover a stationary pointer without a mouse event.
+        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateHoverPreview() }
+        }
+        hoverPreviewTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// Handles keys delivered directly to the shelf, including temporary Quick Look focus.
     private func installKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated { self?.handleLineKey(event) ?? false }
@@ -814,8 +896,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, NS
         guard event.window === panel, panel.isKeyWindow, state.expanded, !state.transitioning,
             !(panel.firstResponder is NSText),
             let key = LineKey.matching(keyCode: Int(event.keyCode), modifiers: event.modifierFlags),
-            store.canPerform(key)
+            !panel.previewOnlyFocus || key == .quickLook
         else { return false }
+        if key == .quickLook, let shot = hoverPreviewShot {
+            if !event.isARepeat { showQuickLook(from: shot) }
+            return true
+        }
+        guard !panel.previewOnlyFocus, store.canPerform(key) else { return false }
         // Holding a key down must not trash or copy one screenshot after another.
         if !event.isARepeat { performLineKey(key) }
         return true

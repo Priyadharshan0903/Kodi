@@ -9,6 +9,35 @@ final class LineState: ObservableObject {
     @Published var visibleHeight: CGFloat = 200
 }
 
+/// AppKit can locate a card in the unfocused shelf before SwiftUI receives its first hover.
+struct PreviewHitArea: NSViewRepresentable {
+    let shot: Shot
+
+    final class Area: NSView {
+        var shot: Shot?
+        func containsPointer(_ point: NSPoint, from view: NSView?) -> Bool {
+            !isHiddenOrHasHiddenAncestor && bounds.intersection(visibleRect).contains(convert(point, from: view))
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            (window as? ShelfPanel)?.previewLayoutChanged?()
+            (window as? ShelfPanel)?.previewAreas.remove(self)
+            super.viewWillMove(toWindow: newWindow)
+            (newWindow as? ShelfPanel)?.previewAreas.add(self)
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            (window as? ShelfPanel)?.previewLayoutChanged?()
+        }
+    }
+
+    func makeNSView(context: Context) -> Area { Area() }
+    func updateNSView(_ view: Area, context: Context) { view.shot = shot }
+}
+
 struct ShelfActions {
     var settings: () -> Void = {}
     var fold: () -> Void = {}
@@ -695,6 +724,9 @@ struct ScreenshotCard: View {
             }
         }
         .buttonStyle(.plain)
+        .background {
+            if handlers.quickLook != nil { PreviewHitArea(shot: shot) }
+        }
         .accessibilityLabel(
             "\(configuration.clickAction.title) \(shot.url.lastPathComponent)"
         )

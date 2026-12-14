@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Priyadharshan0903/Kodi/releases/download/v0.5.0-pilot.2/Kodi.dmg"><b>Download Kodi</b></a>
+  <a href="https://github.com/Priyadharshan0903/Kodi/releases/download/v0.5.0-pilot.3/Kodi.dmg"><b>Download Kodi</b></a>
   &nbsp;·&nbsp;
   <a href="https://priyadharshan0903.github.io/Kodi/">Try it in your browser</a>
   &nbsp;·&nbsp;
@@ -124,7 +124,7 @@ Press ⌃⌥F, or hover the line and click the magnifying glass, then type. The 
 
 The two global shortcuts can be turned off under Settings → General → Shortcuts or from the 🧺 menu. They use the Carbon hot key API, so no Accessibility or Input Monitoring permission is needed. If another app already uses one of them, Settings and the Kodi menu say which; free it in that app, then choose **Try again** in Settings or reopen the menu.
 
-The other shortcuts work only while the line has keyboard focus: click the line (for example, ⌘-click to select a screenshot) or press ⌃⌥F. Kodi never registers them system-wide, so keys you type in other apps, including Space, ⌘⌫, ⌘A, ⌘C, and ⌘Z, always go to those apps, even with the pointer resting on the line. The search field keeps its own typing.
+Hover any screenshot and press **Space** to open Quick Look, starting with the first screenshot after launch. Press Space again to close the preview. To use the other line shortcuts, click the line or press ⌃⌥F. The search field keeps its own typing.
 
 ## Customize
 

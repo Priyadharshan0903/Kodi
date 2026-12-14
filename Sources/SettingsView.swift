@@ -420,7 +420,7 @@ struct SettingsView: View {
         .accessibilityLabel("Keys you can use on the line")
         .popover(isPresented: $showLineKeys, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("After you click the line, or press \(KeyCombination.search.symbols):")
+                Text("Hover a screenshot and press Space to preview it.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
                     ForEach(SettingsLayout.lineKeys, id: \.key) { item in
@@ -430,7 +430,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Text("Keys typed in other apps always go to those apps.")
+                Text("For the other shortcuts, click the line or press \(KeyCombination.search.symbols).")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             .padding(16).frame(width: 300, alignment: .leading)

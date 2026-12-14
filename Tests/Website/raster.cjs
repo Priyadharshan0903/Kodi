@@ -2,6 +2,35 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { chromium } = require("playwright-core");
 
+test("Space previews the first hovered shot before any click", async (t) => {
+  const browser = await chromium.launch({
+    channel: "chrome",
+    executablePath: process.env.CHROME_PATH || undefined,
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await page.goto(process.env.KODI_PREVIEW_URL || "http://127.0.0.1:8743/");
+  const shots = page.locator("#line-items .shot");
+  const viewer = page.locator("#viewer");
+  await shots.nth(1).hover();
+  await page.keyboard.press("Space");
+  await viewer.waitFor({ state: "visible" });
+  assert.equal(await page.locator("#viewer-name").textContent(), "Weather.png");
+  await page.keyboard.press("Space");
+  await viewer.waitFor({ state: "hidden" });
+
+  await shots.first().click();
+  await shots.nth(2).hover();
+  await page.keyboard.press("Space");
+  await viewer.waitFor({ state: "visible" });
+  assert.equal(await page.locator("#viewer-name").textContent(), "Boarding pass.png");
+  await page.keyboard.press("Escape");
+  await page.locator("#find").focus();
+  await page.keyboard.press("Space");
+  assert.equal(await page.locator("#find").inputValue(), " ");
+  assert.equal(await viewer.isVisible(), false);
+});
+
 // Run against the Pages preview with its production renderer and real PNG encoder.
 test("exports workspace, Preview and crop pixels in Chrome", async (t) => {
   const browser = await chromium.launch({

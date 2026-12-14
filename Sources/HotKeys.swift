@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 
 /// System-wide shortcuts through the Carbon hot key API. Unlike a global key monitor, this needs no
 /// Accessibility or Input Monitoring permission. A registered combination is taken from every app,
-/// so only the deliberate ⌃⌥ shortcuts are registered here; line keys use `LineKey` instead.
+/// so the shelf registers Space only while the pointer rests on a visible screenshot.
 @MainActor
 final class HotKeyCenter {
     static let shared = HotKeyCenter()
@@ -147,8 +147,7 @@ final class ShortcutStatus: ObservableObject {
     }
 }
 
-/// Keys that act on the line. They are handled only for key events delivered to Kodi's own panel,
-/// which happens after a click on the line or ⌃⌥F, so keys typed in other apps are never taken.
+/// Shortcuts handled locally when the shelf has keyboard focus.
 enum LineKey: CaseIterable, Sendable {
     case quickLook, trash, copy, undo, selectAll, escape
 
