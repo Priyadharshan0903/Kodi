@@ -87,6 +87,8 @@ Requires macOS 14 or later and the Xcode command line tools. No dependencies, se
 ./test.sh --packaging    # also verify clean packaging and failed-build preservation
 ```
 
+For the optional DMG build, install `create-dmg` with `brew install create-dmg` and run the command in a logged-in Finder session.
+
 Regular builds target the current Mac’s architecture with a macOS 14 deployment target. Launching a new build asks older `local.kodi` instances to quit. Finder, the menu bar, and Settings use the hanging-photo icon.
 
 ## Use the clothesline

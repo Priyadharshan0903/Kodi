@@ -1,0 +1,42 @@
+name: Build Mac installer
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Get create-dmg
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: create-dmg/create-dmg
+          ref: a2b71d0fda6d0df2a86dc7f67082d4d73e84c59f # v1.3.0
+          path: .build/create-dmg
+          persist-credentials: false
+      - name: Build universal installer
+        run: PATH="$PWD/.build/create-dmg:$PATH" ./build.sh --dmg
+      - name: Check the finished installer in Finder
+        run: |
+          mount_dir="$RUNNER_TEMP/reopened-installer"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount_dir" .build/Kodi.dmg
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          test "$(readlink "$mount_dir/Applications")" = /Applications
+          codesign --verify --strict --deep "$mount_dir/Kodi.app"
+          lipo "$mount_dir/Kodi.app/Contents/MacOS/Kodi" -verify_arch arm64 x86_64
+          window_id=$(osascript Tests/Installer/Window.applescript "$mount_dir")
+          screencapture -x -o -l "$window_id" .build/Installer-window.png
+          swift Tests/Installer/Artwork.swift .build/Installer-window.png
+      - name: Save verified installer and Finder screenshot
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kodi-installer-${{ github.run_attempt }}
+          path: |
+            .build/Kodi.dmg
+            .build/Installer-window.png
+          include-hidden-files: true
+          if-no-files-found: error

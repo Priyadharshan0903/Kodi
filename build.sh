@@ -12,6 +12,10 @@ if [ -e Kodi.app ] && [ ! -d Kodi.app ]; then
 fi
 mkdir -p .build/module-cache
 if [ "${1:-}" = --dmg ]; then
+    if ! command -v create-dmg >/dev/null 2>&1; then
+        echo "Packaging the Finder installer requires create-dmg (brew install create-dmg)." >&2
+        exit 1
+    fi
     STAGING_DIR=$(mktemp -d "${TMPDIR:-/tmp}/kodi-dmg.XXXXXX")
 else
     STAGING_DIR=$(mktemp -d "$PWD/.build/package.XXXXXX")
@@ -61,18 +65,18 @@ PLIST
 codesign --force --sign - --identifier local.kodi "$APP"
 codesign --verify --deep --strict "$APP"
 if [ "${1:-}" = --dmg ]; then
-    ln -s /Applications "$STAGING_DIR/image/Applications"
-    cp Assets/Installer/FinderLayout "$STAGING_DIR/image/.DS_Store"
     # Give Finder one background representation for each display scale, at the same point size.
     sips -s format tiff -z 452 720 -s dpiWidth 72 -s dpiHeight 72 Assets/Installer/Welcome.png \
         --out "$STAGING_DIR/welcome.tiff" >/dev/null
     sips -s format tiff -s dpiWidth 144 -s dpiHeight 144 Assets/Installer/Welcome.png \
         --out "$STAGING_DIR/welcome@2x.tiff" >/dev/null
     tiffutil -cathidpicheck "$STAGING_DIR/welcome.tiff" "$STAGING_DIR/welcome@2x.tiff" \
-        -out "$STAGING_DIR/image/.welcome.tiff"
-    hdiutil makehybrid -hfs -hfs-volume-name "Install Kodi" -hfs-openfolder "$STAGING_DIR/image" \
-        -o "$STAGING_DIR/volume.dmg" "$STAGING_DIR/image"
-    hdiutil convert "$STAGING_DIR/volume.dmg" -format UDZO -o "$STAGING_DIR/Kodi.dmg"
+        -out "$STAGING_DIR/Welcome.tiff"
+    # Finder writes the picture reference on the writable volume before it is compressed.
+    create-dmg --volname "Install Kodi" --window-pos 140 100 --window-size 720 480 \
+        --icon-size 80 --text-size 13 --background "$STAGING_DIR/Welcome.tiff" \
+        --icon Kodi.app 176 238 --hide-extension Kodi.app --app-drop-link 535 253 \
+        "$STAGING_DIR/Kodi.dmg" "$STAGING_DIR/image"
     hdiutil verify "$STAGING_DIR/Kodi.dmg"
     mv -f "$STAGING_DIR/Kodi.dmg" .build/Kodi.dmg
     echo "Built universal installer: .build/Kodi.dmg"
