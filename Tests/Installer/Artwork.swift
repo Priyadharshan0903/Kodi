@@ -19,10 +19,13 @@ guard text.contains("unpeg kodi"), text.contains("open kodi from applications") 
 print("Finder rendered the welcome heading and first-launch instructions.")
 
 if CommandLine.arguments.dropFirst(2).contains("--expanded") {
-    let bitmap = try NSBitmapImageRep(data: Data(contentsOf: image))!
+    guard let bitmap = try NSBitmapImageRep(data: Data(contentsOf: image)) else {
+        throw CocoaError(.fileReadCorruptFile)
+    }
     let x = bitmap.pixelsWide - 32
     let samples = stride(from: 32, to: bitmap.pixelsHigh - 32, by: 8).compactMap {
-        bitmap.colorAt(x: x, y: $0)?.usingColorSpace(.sRGB)
+        // screencapture can leave the PNG untagged. Read its stored RGB values.
+        bitmap.colorAt(x: x, y: $0)
     }
     func matches(_ color: NSColor, _ rgb: (Int, Int, Int)) -> Bool {
         return abs(color.redComponent * 255 - CGFloat(rgb.0)) < 12
