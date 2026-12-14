@@ -4,6 +4,7 @@ on: workflow_dispatch
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   installer:
@@ -18,14 +19,15 @@ jobs:
           ref: a2b71d0fda6d0df2a86dc7f67082d4d73e84c59f # v1.3.0
           path: .build/create-dmg
           persist-credentials: false
-      - name: Select the macOS 26 SDK for this compatibility build
+      - name: Reuse the verified universal app for this artwork review
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          for xcode in /Applications/Xcode_26*.app; do
-            if [ -d "$xcode" ]; then
-              echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
-              break
-            fi
-          done
+          gh run download 49288120030 --name kodi-installer-1 --dir "$RUNNER_TEMP/prior"
+          mount_dir="$RUNNER_TEMP/prior-volume"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount_dir" "$RUNNER_TEMP/prior/Kodi.dmg"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          ditto "$mount_dir/Kodi.app" "$RUNNER_TEMP/Kodi.app"
       - name: Build universal installer
         run: PATH="$PWD/.build/create-dmg:$PATH" ./build.sh --dmg
       - name: Check the finished installer in Finder
