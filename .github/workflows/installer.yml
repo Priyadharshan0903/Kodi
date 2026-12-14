@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   installer:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -18,6 +18,14 @@ jobs:
           ref: a2b71d0fda6d0df2a86dc7f67082d4d73e84c59f # v1.3.0
           path: .build/create-dmg
           persist-credentials: false
+      - name: Select the macOS 26 SDK for this compatibility build
+        run: |
+          for xcode in /Applications/Xcode_26*.app; do
+            if [ -d "$xcode" ]; then
+              echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+              break
+            fi
+          done
       - name: Build universal installer
         run: PATH="$PWD/.build/create-dmg:$PATH" ./build.sh --dmg
       - name: Check the finished installer in Finder
