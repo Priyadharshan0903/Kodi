@@ -85,16 +85,32 @@ let installLine = NSBezierPath()
 installLine.move(to: CGPoint(x: -3, y: 179))
 installLine.curve(to: CGPoint(x: 330, y: 162), controlPoint1: CGPoint(x: 101, y: 204), controlPoint2: CGPoint(x: 220, y: 202))
 stroke(installLine, color(0xc4ab7d), 1.5)
+
+// Mount the live icon and its Finder label on a print, like the photos above.
+let kodiCenter = CGPoint(x: 176, y: 238)
+let applicationsCenter = CGPoint(x: 535, y: 253)
+let printBox = CGRect(x: kodiCenter.x - 47, y: kodiCenter.y - 47, width: 94, height: 114)
+context.saveGState()
+context.setShadow(offset: CGSize(width: 1, height: -3), blur: 5, color: ink.withAlphaComponent(0.55).cgColor)
+fill(printBox, paper)
+context.restoreGState()
+stroke(NSBezierPath(rect: printBox.insetBy(dx: 0.5, dy: 0.5)), .white, 1)
 image("peg.svg", in: CGRect(x: 170, y: 179, width: 13, height: 32.5))
+
+// Draw along the line joining the two icon centers in the Finder layout in build.sh.
+context.saveGState()
+context.translateBy(x: kodiCenter.x, y: kodiCenter.y)
+let dx = applicationsCenter.x - kodiCenter.x, dy = applicationsCenter.y - kodiCenter.y
+context.rotate(by: atan2(dy, dx))
+let tipX = hypot(dx, dy) - 63
 let arrow = NSBezierPath()
-arrow.move(to: CGPoint(x: 275, y: 232))
-arrow.curve(to: CGPoint(x: 430, y: 252), controlPoint1: CGPoint(x: 312, y: 273), controlPoint2: CGPoint(x: 381, y: 274))
-stroke(arrow, gold, 2)
-let tip = NSBezierPath()
-tip.move(to: CGPoint(x: 413, y: 251))
-tip.line(to: CGPoint(x: 431, y: 251))
-tip.line(to: CGPoint(x: 421, y: 266))
-stroke(tip, gold, 2)
+arrow.move(to: CGPoint(x: 73, y: 0))
+arrow.line(to: CGPoint(x: tipX, y: 0))
+arrow.move(to: CGPoint(x: tipX - 13, y: -8))
+arrow.line(to: CGPoint(x: tipX, y: 0))
+arrow.line(to: CGPoint(x: tipX - 13, y: 8))
+stroke(arrow, gold, 2.25)
+context.restoreGState()
 
 text("Open Kodi from Applications.", x: 38, y: 363, font: "Georgia", size: 23, tint: ink)
 text("Hover at the notch to reveal the line. Point at a screenshot and press Space to preview it.",
