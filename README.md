@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Priyadharshan0903/Kodi/releases/download/v0.5.0-pilot.4/Kodi.dmg"><b>Download Kodi</b></a>
+  <a href="https://github.com/Priyadharshan0903/Kodi/releases/download/v0.5.0-pilot.5/Kodi.dmg"><b>Download Kodi</b></a>
   &nbsp;·&nbsp;
   <a href="https://priyadharshan0903.github.io/Kodi/">Try it in your browser</a>
   &nbsp;·&nbsp;
