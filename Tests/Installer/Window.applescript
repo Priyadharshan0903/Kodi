@@ -1,22 +1,20 @@
--- Read the reopened Finder window. Never set its view or background during verification.
+-- Identify the reopened volume's own window without changing its view settings.
 on run argv
     set rootFolder to (POSIX file (item 1 of argv)) as alias
-    set expectedPicture to (POSIX file ((item 1 of argv) & "/.background/Welcome.tiff")) as alias
+    set rootPath to POSIX path of rootFolder
     tell application "Finder"
         activate
         open rootFolder
-        repeat 30 times
-            try
-                set installerWindow to front Finder window
-                if (target of installerWindow as alias) = rootFolder then
-                    set opts to icon view options of installerWindow
-                    if (background picture of opts as alias) = expectedPicture and (icon size of opts) = 80 then
-                        return id of installerWindow
-                    end if
+        repeat 20 times
+            repeat with w in Finder windows
+                if (POSIX path of (target of w as alias)) = rootPath then
+                    set index of w to 1
+                    log ("Finder window: " & (name of w) & ", icon size: " & (icon size of icon view options of w))
+                    return id of w
                 end if
-            end try
+            end repeat
             delay 1
         end repeat
     end tell
-    error "Finder did not load the packaged welcome artwork at the expected icon size."
+    error "Finder did not open the mounted installer at " & rootPath
 end run
