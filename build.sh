@@ -62,7 +62,16 @@ codesign --force --sign - --identifier local.kodi "$APP"
 codesign --verify --deep --strict "$APP"
 if [ "${1:-}" = --dmg ]; then
     ln -s /Applications "$STAGING_DIR/image/Applications"
-    hdiutil makehybrid -hfs -hfs-volume-name Kodi -o "$STAGING_DIR/volume.dmg" "$STAGING_DIR/image"
+    cp Assets/Installer/FinderLayout "$STAGING_DIR/image/.DS_Store"
+    # Give Finder one background representation for each display scale, at the same point size.
+    sips -s format tiff -z 452 720 -s dpiWidth 72 -s dpiHeight 72 Assets/Installer/Welcome.png \
+        --out "$STAGING_DIR/welcome.tiff" >/dev/null
+    sips -s format tiff -s dpiWidth 144 -s dpiHeight 144 Assets/Installer/Welcome.png \
+        --out "$STAGING_DIR/welcome@2x.tiff" >/dev/null
+    tiffutil -cathidpicheck "$STAGING_DIR/welcome.tiff" "$STAGING_DIR/welcome@2x.tiff" \
+        -out "$STAGING_DIR/image/.welcome.tiff"
+    hdiutil makehybrid -hfs -hfs-volume-name "Install Kodi" -hfs-openfolder "$STAGING_DIR/image" \
+        -o "$STAGING_DIR/volume.dmg" "$STAGING_DIR/image"
     hdiutil convert "$STAGING_DIR/volume.dmg" -format UDZO -o "$STAGING_DIR/Kodi.dmg"
     hdiutil verify "$STAGING_DIR/Kodi.dmg"
     mv -f "$STAGING_DIR/Kodi.dmg" .build/Kodi.dmg
